@@ -4,11 +4,7 @@ Market news, analysed. Twice a day Catalyst reads ~150 news, research and govern
 AI model score each new article for market impact (1–5, sectors, direction, horizon), tracks how stories
 change, writes a daily briefing, and shows it all in a Streamlit dashboard on Fly.io.
 
-- **Admin**: password + required 6-digit code. Runs scans, manages sources, invites, spending cap, backups.
-- **Guests**: a personal invite for each person (Admin → Access) with two ways in: a link that signs them in, and a
-  personal sign-in code like `SAM-K7PQ-3XWM` they can type on the sign-in page on any device. Revoking the invite
-  stops both; **New code** replaces just the code. Read-only: guests can never trigger AI calls. Codes are stored
-  as a keyed hash using `SESSION_SECRET`, so changing that secret means making new codes.
+
 
 ## How it runs
 
