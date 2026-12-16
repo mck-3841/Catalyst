@@ -1,0 +1,146 @@
+# =====================================================================
+#  settings.yaml  --  HOW THE APP'S EXTRA FEATURES BEHAVE
+# =====================================================================
+#  These are the defaults. The server copies this file to /data/settings.yaml on
+#  first boot; edit THAT copy (fly ssh console, then nano /data/settings.yaml).
+#  The next scan and the next page refresh pick up changes. A missing line
+#  uses the built-in default.
+#  Rules: keep the indentation (spaces, not tabs); text with a colon (:)
+#  or # goes inside "double quotes".
+# =====================================================================
+
+# ---- 1. Skip repeat stories -----------------------------------------
+# When different outlets publish the same event within window_hours, the
+# AI analyses it once and the dashboard shows ONE card listing every
+# source. Each article is still saved (and archived) on its own.
+dedupe:
+  enabled: true
+  window_hours: 48
+  similarity: 0.45      # 0.35 = groups more loosely, 0.60 = only near-identical headlines
+
+# ---- 2. Screen before analysing -------------------------------------
+# Items matching these rules are stored and archived but NOT sent to the
+# AI (saves money). See them on the dashboard with "Show skipped items".
+# Matching ignores upper/lower case.
+screening:
+  enabled: true
+  min_words: 0          # e.g. 20 = skip items with under 20 words of text (0 = off; central-bank
+                        # releases often have very short summaries, so this is off by default)
+  skip_title_keywords:  # skip if the HEADLINE contains any of these ("^" = headline STARTS with it)
+    - "^opinion:"
+    - "^comment:"
+    - "op-ed"
+    - "podcast"
+    - "webinar"
+    - "newsletter"
+    - "gift guide"
+    - "merch guide"
+    - "recipe"
+    - "quiz"
+    - "obituary"
+    - "horoscope"
+    - "photo & video"
+    - "^photos:"
+    - "^watch:"
+    - "^form:"
+    - "^guidance:"
+    - "information collection"
+    - "volcano watch"
+  skip_url_keywords:    # skip if the LINK contains any of these
+    - "/opinion"
+    - "/opinions/"
+    - "/op-ed"
+    - "/spons/"
+    - "/sponsored"
+    - "/podcast"
+    - "/events/"
+    - "/newsletter/"
+    - "/lifestyle"
+    - "/entertainment"
+    - "/sport"
+    - "/travel/"
+    - "/obituaries"
+  skip_categories: []   # e.g. ["Government & Regulatory"] to skip a whole category
+  always_keep_keywords: # never skip an item that mentions any of these
+    - "interest rate"
+    - "rate cut"
+    - "rate hike"
+    - "inflation"
+    - "tariff"
+    - "recession"
+    - "earnings"
+    - "acquisition"
+    - "merger"
+    - "bankruptcy"
+    - "sanction"
+
+# ---- 3. Batch analysis ----------------------------------------------
+# Short articles are sent to the AI several at a time (cheaper). Long
+# articles are still analysed one by one. If a batch reply is broken,
+# each article in it is retried on its own automatically.
+batch:
+  enabled: true
+  size: 8                     # articles per AI call (5-10 is sensible)
+  short_article_chars: 4000   # articles up to this many characters count as "short"
+
+# ---- 4. Daily briefing ----------------------------------------------
+# After the first scan that finishes at or after after_hour (24-hour
+# clock, Eastern time), the AI writes the top market-moving stories
+# of the last lookback_hours. Saved in briefings/, in the GitHub archive
+# under Briefings/<YYYY>/<Month>/ and shown in the dashboard's Briefing tab.
+# One briefing per day.
+briefing:
+  enabled: true
+  after_hour: 15        # 15 = the 5 PM scan writes it (7 AM scan doesn't)
+  top_n: 5
+  lookback_hours: 24
+  save_to_archive: true
+
+# ---- 5. Your stock watchlist ----------------------------------------
+# The dashboard's "My watchlist" filter shows items that mention these.
+# ticker = matched as a whole word in capitals (e.g. "NVDA");
+# names  = other ways the company is written (any case).
+# These are EXAMPLES: replace them with your own.
+watchlist:
+  - ticker: NVDA
+    names: ["Nvidia"]
+  - ticker: MSFT
+    names: ["Microsoft"]
+  - ticker: JPM
+    names: ["JPMorgan", "JP Morgan"]
+  - ticker: XOM
+    names: ["Exxon", "ExxonMobil"]
+  - ticker: VZ
+    names: ["Verizon"]
+
+# ---- 6. Source health -----------------------------------------------
+# The dashboard flags feeds that failed this many scans in a row, or
+# whose newest item is older than stale_days.
+source_health:
+  failing_scans: 3
+  stale_days: 14
+
+# ---- 7. Prediction check --------------------------------------------
+# Compares past "positive/negative" calls (impact score >= min_score)
+# with how that sector's ETF actually moved versus the S&P 500 (SPY).
+# Prices come free from Yahoo Finance (no account needed).
+prediction_check:
+  enabled: true
+  min_score: 3
+# ---- 8. Price charts -------------------------------------------------
+# Each news/research card shows a small chart of the last 5 trading days
+# for the stocks, ETFs and commodities the article mentions (crude oil,
+# gold, NVDA...), with the % change in green (up) or red (down).
+# Prices come free from Yahoo Finance, are kept for cache_minutes, and are
+# NEVER saved to the GitHub archive. Set enabled: false to hide them.
+charts:
+  enabled: true
+  max_per_card: 3       # charts shown per card; any more go in a "+N more" expander
+  cache_minutes: 60     # reuse downloaded prices this long before asking Yahoo again
+
+# ---- 9. Dashboard -----------------------------------------------------
+# How many days of articles the dashboard pages load. Older articles stay
+# in the database, the archive and the Search tab. A bigger number makes
+# every page slower and uses more of the server's memory.
+dashboard:
+  days: 120

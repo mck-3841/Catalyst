@@ -1,0 +1,47 @@
+# fly.toml app configuration file generated for catalyst-mckeon on 2026-12-10T18:18:22-05:00
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'catalyst-mckeon'
+primary_region = 'iad'
+
+[build]
+  dockerfile = 'Dockerfile'
+
+[env]
+  ARCHIVE_PUSH = 'true'
+  BASE_URL = 'https://api.x.ai/v1'
+  CATALYST_DATA_DIR = '/data'
+  SCAN_TIMES = '07:00,17:00'
+  TZ = 'America/New_York'
+
+[[mounts]]
+  source = 'catalyst_data'
+  destination = '/data'
+  # Size for a NEW volume only. To grow the existing one:  fly volumes list,  then  fly volumes extend <id> -s 3
+  initial_size = '3gb'
+
+[http_service]
+  internal_port = 8501
+  force_https = true
+  auto_stop_machines = 'off'
+  auto_start_machines = true
+  min_machines_running = 1
+
+  # One small machine for ~20 people: cap open connections so a flood can't exhaust its 1 GB of memory.
+  [http_service.concurrency]
+    type = 'connections'
+    soft_limit = 40
+    hard_limit = 60
+
+  [[http_service.checks]]
+    interval = '30s'
+    timeout = '5s'
+    grace_period = '1m0s'
+    method = 'GET'
+    path = '/_stcore/health'
+
+[[vm]]
+  size = 'shared-cpu-1x'
+  memory = '1gb'

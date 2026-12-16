@@ -1,0 +1,31 @@
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
+showSidebarNavigation = false
+# Never show Python error details (file paths, code) in the browser; they still appear in `fly logs`.
+showErrorDetails = "none"
+
+[runner]
+magicEnabled = false
+
+[server]
+port = 8501
+headless = true
+fileWatcherType = "none"
+# The app has no file uploads; keep the limit tiny so nobody can push large uploads at the server.
+maxUploadSize = 1
+maxMessageSize = 50
+# Streamlit's defaults, written out so they can't be switched off by accident.
+enableXsrfProtection = true
+enableCORS = true
+enableStaticServing = false
+
+[theme]
+base = "light"
+primaryColor = "#2962FF"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F8F9FD"
+textColor = "#131722"
+font = "sans serif"

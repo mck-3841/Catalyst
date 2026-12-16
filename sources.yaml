@@ -1,0 +1,703 @@
+# =====================================================================
+#  sources.yaml  --  THE LIST OF FEEDS THE APP SCANS
+# =====================================================================
+#  The DEFAULT list. The server copies it to /data/sources.yaml on first
+#  boot; after that, manage sources on Admin > Sources (it edits the /data
+#  copy). Only sources with a feed address or data-source kind are listed;
+#  a source switched off keeps "enabled: false" and a note saying why.
+#
+#  EACH SOURCE IS A SMALL BLOCK LIKE THIS:
+#
+#    - name: Brookings Institution       # shown on the dashboard
+#      category: Research Centers & Think Tanks   # used by the Category filter
+#      type: research                    # "news" or "research"
+#      feed_url: https://www.brookings.edu/feed/?post_type=article
+#      enabled: true                     # optional; false = skip this source
+#      paywalled: false                  # optional; true = headlines/summary only
+#
+#  ADD a source:     copy a block, change the values. Don't know the feed
+#                    address? Run:  python manage.py find-feed https://www.site.com
+#  REMOVE a source:  delete its block, or set  enabled: false
+#  CHECK all feeds:  python manage.py check-feeds
+#
+#  Rules: keep the two spaces before "- name" and four before the other
+#  lines; put text containing a colon (:) or # inside "double quotes".
+# =====================================================================
+
+sources:
+
+  # ===================== GENERAL NEWS & REFERENCE =====================
+
+  - name: BBC World News
+    category: "General News & Reference"
+    type: news
+    feed_url: https://feeds.bbci.co.uk/news/world/rss.xml
+    enabled: false   # removed at Bill's request
+
+  - name: PBS NewsHour
+    category: "General News & Reference"
+    type: news
+    feed_url: https://www.pbs.org/newshour/feeds/rss/headlines
+    enabled: false   # removed at Bill's request
+
+  - name: PBS NewsHour (Economy)
+    category: "General News & Reference"
+    type: news
+    feed_url: https://www.pbs.org/newshour/feeds/rss/economy
+    enabled: false   # removed at Bill's request
+
+  - name: Electronic Frontier Foundation
+    category: "General News & Reference"
+    type: news
+    feed_url: https://www.eff.org/rss/updates.xml
+
+  # ===================== RESEARCH CENTERS & THINK TANKS =====================
+
+  - name: Pew Research Center
+    category: "Research Centers & Think Tanks"
+    type: research
+    feed_url: https://www.pewresearch.org/feed/
+
+  - name: Peterson Institute for International Economics
+    category: "Research Centers & Think Tanks"
+    type: research
+    feed_url: https://www.piie.com/rss/update.xml
+
+  - name: NBER (new working papers)
+    category: "Research Centers & Think Tanks"
+    type: research
+    feed_url: https://www.nber.org/rss/new.xml
+
+  - name: Urban Institute
+    category: "Research Centers & Think Tanks"
+    type: research
+    feed_url: https://www.urban.org/research/rss.xml
+
+  - name: Brookings Institution
+    category: "Research Centers & Think Tanks"
+    type: research
+    feed_url: https://www.brookings.edu/feed/?post_type=article
+
+  - name: Yale Budget Lab
+    category: "Research Centers & Think Tanks"
+    type: research
+    feed_url: https://budgetlab.yale.edu/our-work
+    enabled: true
+    kind: budget_lab
+    max_items: 5
+
+  - name: Harvard Joint Center for Housing Studies
+    category: "Research Centers & Think Tanks"
+    type: research
+    feed_url: https://www.jchs.harvard.edu/research
+    enabled: true
+    kind: jchs
+    max_items: 4
+    stale_days: 30
+
+  - name: Oxford Institute for Energy Studies
+    category: "Research Centers & Think Tanks"
+    type: research
+    feed_url: https://www.oxfordenergy.org/publications/feed/
+    enabled: false
+
+  - name: Harvard Law School Forum on Corporate Governance
+    category: Research Centers & Think Tanks
+    type: research
+    feed_url: https://corpgov.law.harvard.edu/feed/
+    enabled: true
+
+  # ===================== ECONOMIC DATA & STATISTICS =====================
+
+  # NO WORKING FEED: FRED Blog; fred.stlouisfed.org refused connections from the test server; may work from your Mac. Homepage: https://fred.stlouisfed.org/
+  - name: FRED
+    category: "Economic Data & Statistics"
+    type: research
+    feed_url: https://fred.stlouisfed.org/blog/rss/
+    enabled: false
+
+  - name: Bureau of Economic Analysis (releases)
+    category: "Economic Data & Statistics"
+    type: news
+    feed_url: https://apps.bea.gov/rss/rss.xml
+
+  # NO WORKING FEED: blocks automated readers from the test server (HTTP 403); may work from your Mac. Homepage: https://www.bls.gov
+  - name: Bureau of Labor Statistics
+    category: "Economic Data & Statistics"
+    type: news
+    feed_url: https://www.bls.gov/feed/bls_latest.rss
+    enabled: false
+
+  - name: U.S. Census Bureau (economic indicators)
+    category: "Economic Data & Statistics"
+    type: news
+    feed_url: https://www.census.gov/economic-indicators/indicator.xml
+
+  - name: Eurostat (Euro indicators)
+    category: "Economic Data & Statistics"
+    type: news
+    feed_url: https://ec.europa.eu/eurostat/news/euro-indicators?p_p_id=estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK&p_p_lifecycle=2&p_p_state=normal&p_p_mode=view&p_p_resource_id=atom&p_p_cacheability=cacheLevelPage&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_pageNumber=1&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_pageSize=11&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_sort=lastUpdateDate&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_collection=CAT_PREREL
+
+  - name: U.S. Treasury Auction Results
+    category: Economic Data & Statistics
+    type: news
+    feed_url: https://fiscaldata.treasury.gov/datasets/treasury-securities-auctions-data/
+    enabled: true
+    kind: treasury_auctions
+    max_items: 6
+    stale_days: 45
+
+  - name: U.S. Treasury Debt to the Penny (weekly)
+    category: Economic Data & Statistics
+    type: news
+    feed_url: https://fiscaldata.treasury.gov/datasets/debt-to-the-penny/
+    enabled: true
+    kind: treasury_debt
+    max_items: 2
+    stale_days: 21
+
+  - name: U.S. Treasury Average Interest Rates
+    category: Economic Data & Statistics
+    type: news
+    feed_url: https://fiscaldata.treasury.gov/datasets/average-interest-rates-treasury-securities/
+    enabled: true
+    kind: treasury_rates
+    max_items: 2
+    stale_days: 45
+
+  - name: BLS Economic Indicators (API)
+    category: Economic Data & Statistics
+    type: news
+    feed_url: https://api.bls.gov/publicAPI/v1/timeseries/data/
+    enabled: true
+    kind: bls
+    max_items: 8
+    stale_days: 45
+
+  - name: FRED Rates and Spreads (St. Louis Fed API)
+    category: Economic Data & Statistics
+    type: news
+    feed_url: https://fred.stlouisfed.org/docs/api/fred/
+    enabled: true
+    kind: fred
+    max_items: 4
+    stale_days: 45
+
+  # ===================== GLOBAL ECONOMIC POLICY & TRADE =====================
+
+  # NO WORKING FEED: blocked from the test server (HTTP 403); may work from your Mac. Homepage: https://www.imf.org
+  - name: International Monetary Fund
+    category: "Global Economic Policy & Trade"
+    type: news
+    feed_url: https://www.imf.org/en/News/RSS?language=eng
+    enabled: false
+
+  - name: World Trade Organization
+    category: "Global Economic Policy & Trade"
+    type: news
+    feed_url: https://www.wto.org/library/rss/latest_news_e.xml
+
+  # ===================== U.S. BANKING & REGULATION =====================
+
+  - name: Federal Reserve (press releases)
+    category: "U.S. Banking & Regulation"
+    type: news
+    feed_url: https://www.federalreserve.gov/feeds/press_all.xml
+
+  - name: Federal Reserve (FEDS working papers)
+    category: "U.S. Banking & Regulation"
+    type: research
+    feed_url: https://www.federalreserve.gov/feeds/feds.xml
+
+  - name: Federal Reserve (FEDS Notes)
+    category: "U.S. Banking & Regulation"
+    type: research
+    feed_url: https://www.federalreserve.gov/feeds/feds_notes.xml
+
+  - name: FDIC
+    category: "U.S. Banking & Regulation"
+    type: news
+    feed_url: https://www.fdic.gov/rss.xml
+    enabled: false
+
+  - name: Office of the Comptroller of the Currency
+    category: "U.S. Banking & Regulation"
+    type: news
+    feed_url: https://www.occ.gov/rss/occ_news.xml
+
+  - name: Office of Financial Research
+    category: "U.S. Banking & Regulation"
+    type: research
+    feed_url: https://www.financialresearch.gov/feed.rss
+
+  - name: FDIC (Federal Register)
+    category: U.S. Banking & Regulation
+    type: news
+    feed_url: https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=federal-deposit-insurance-corporation
+    enabled: true
+    stale_days: 30
+
+  - name: Federal Reserve (Senior Loan Officer Survey)
+    category: U.S. Banking & Regulation
+    type: news
+    feed_url: https://news.google.com/rss/search?q=%22Senior+Loan+Officer+Opinion+Survey%22&hl=en-US&gl=US&ceid=US:en
+    enabled: true
+    stale_days: 120
+
+  - name: Federal Reserve (enforcement actions)
+    category: U.S. Banking & Regulation
+    type: news
+    feed_url: https://www.federalreserve.gov/feeds/press_enforcement.xml
+    enabled: true
+    stale_days: 30
+
+  - name: Federal Reserve (speeches)
+    category: U.S. Banking & Regulation
+    type: news
+    feed_url: https://www.federalreserve.gov/feeds/speeches.xml
+    enabled: true
+    stale_days: 30
+
+  - name: SEC (Federal Register, rules)
+    category: U.S. Banking & Regulation
+    type: news
+    feed_url: https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=securities-and-exchange-commission&conditions%5Btype%5D%5B%5D=RULE&conditions%5Btype%5D%5B%5D=PRORULE
+    enabled: true
+    stale_days: 45
+
+  # ===================== GLOBAL BANKING =====================
+
+  - name: Bank for International Settlements
+    category: Global Banking
+    type: research
+    feed_url: https://www.bis.org/doclist/bis_fsi_publs.rss
+
+  - name: Bank for International Settlements (working papers)
+    category: Global Banking
+    type: research
+    feed_url: https://www.bis.org/doclist/wppubls.rss
+
+  - name: Bank for International Settlements (Research Hub)
+    category: Global Banking
+    type: research
+    feed_url: https://www.bis.org/doclist/reshub_papers.rss
+
+  - name: Financial Stability Board
+    category: Global Banking
+    type: news
+    feed_url: https://www.fsb.org/feed/
+
+  # ===================== CENTRAL BANKS =====================
+
+  - name: European Central Bank (press)
+    category: Central Banks
+    type: news
+    feed_url: https://www.ecb.europa.eu/rss/press.html
+
+  - name: European Central Bank (working papers)
+    category: Central Banks
+    type: research
+    feed_url: https://www.ecb.europa.eu/rss/wppub.html
+
+  - name: Bank of England
+    category: Central Banks
+    type: news
+    feed_url: https://www.bankofengland.co.uk/rss/news
+
+  - name: Bank of England (publications)
+    category: Central Banks
+    type: research
+    feed_url: https://www.bankofengland.co.uk/rss/publications
+
+  - name: Bank of Japan
+    category: Central Banks
+    type: news
+    feed_url: https://www.boj.or.jp/en/rss/whatsnew.xml
+
+  - name: Bank of Canada (press releases)
+    category: Central Banks
+    type: news
+    feed_url: https://www.bankofcanada.ca/content_type/press-releases/feed/
+
+  - name: NY Fed Liberty Street Economics
+    category: Central Banks
+    type: research
+    feed_url: https://libertystreeteconomics.newyorkfed.org/feed/
+    enabled: true
+
+  # ===================== FINANCIALS =====================
+
+  - name: FINRA
+    category: Financials
+    type: news
+    feed_url: https://www.finra.org/rss.xml
+
+  - name: Journal of Finance (Wiley, latest articles)
+    category: Financials
+    type: research
+    feed_url: https://onlinelibrary.wiley.com/feed/15406261/most-recent
+    enabled: true
+    stale_days: 45
+
+  - name: Banking Dive
+    category: Financials
+    type: news
+    feed_url: https://www.bankingdive.com/feeds/news/
+    enabled: true
+
+  # ===================== INFORMATION TECHNOLOGY =====================
+
+  - name: NIST
+    category: Information Technology
+    type: news
+    feed_url: https://www.nist.gov/news-events/news/rss.xml
+
+  - name: IEEE Spectrum
+    category: Information Technology
+    type: news
+    feed_url: https://spectrum.ieee.org/feeds/feed.rss
+
+  - name: CISA Cybersecurity Advisories
+    category: Information Technology
+    type: news
+    feed_url: https://www.cisa.gov/cybersecurity-advisories/all.xml
+    enabled: true
+
+  # ===================== HEALTH CARE =====================
+
+  - name: KFF
+    category: Health Care
+    type: research
+    feed_url: https://www.kff.org/feed/
+
+  - name: "Centers for Medicare & Medicaid Services"
+    category: Health Care
+    type: news
+    feed_url: https://www.cms.gov/newsroom/rss-feeds
+
+  - name: "Becker's Hospital Review"
+    category: Health Care
+    type: news
+    feed_url: https://www.beckershospitalreview.com/feed/
+
+  # ===================== CONSUMER DISCRETIONARY =====================
+
+  - name: "World Travel & Tourism Council"
+    category: Consumer Discretionary
+    type: news
+    feed_url: https://wttc.org/feed/
+
+  - name: Federal Reserve (G.19 Consumer Credit)
+    category: Consumer Discretionary
+    type: news
+    feed_url: https://news.google.com/rss/search?q=%22consumer+credit%22+billion+%22Federal+Reserve%22&hl=en-US&gl=US&ceid=US:en
+    enabled: true
+    stale_days: 45
+
+  # ===================== CONSUMER STAPLES =====================
+
+  - name: Food Dive
+    category: Consumer Staples
+    type: news
+    feed_url: https://www.fooddive.com/feeds/news/
+
+  # ===================== ENERGY =====================
+
+  - name: U.S. Energy Information Administration (Today in Energy)
+    category: Energy
+    type: news
+    feed_url: https://www.eia.gov/rss/todayinenergy.xml
+
+  - name: U.S. Energy Information Administration (press releases)
+    category: Energy
+    type: news
+    feed_url: https://www.eia.gov/rss/press_rss.xml
+
+  - name: EIA Weekly Energy Data (API)
+    category: Energy
+    type: news
+    feed_url: https://www.eia.gov/opendata/
+    enabled: true
+    kind: eia
+    max_items: 3
+    stale_days: 21
+
+  # ===================== INDUSTRIALS =====================
+
+  - name: IndustryWeek
+    category: Industrials
+    type: news
+    feed_url: https://www.industryweek.com/__rss/website-scheduled-content.xml?input=%7B%22sectionAlias%22%3A%22home%22%7D
+
+  # ===================== MATERIALS =====================
+
+  - name: "Chemical & Engineering News"
+    category: Materials
+    type: news
+    feed_url: https://cen.acs.org/feeds/rss/latestnews.xml
+
+  - name: American Chemistry Council
+    category: Materials
+    type: news
+    feed_url: https://www.americanchemistry.com/api/rss/press-releases.rss
+    enabled: false   # removed at Bill's request
+
+  # ===================== UTILITIES =====================
+
+  - name: Utility Dive
+    category: Utilities
+    type: news
+    feed_url: https://www.utilitydive.com/feeds/news/
+
+  - name: FERC (Federal Register, rules)
+    category: Utilities
+    type: news
+    feed_url: https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=federal-energy-regulatory-commission&conditions%5Btype%5D%5B%5D=RULE&conditions%5Btype%5D%5B%5D=PRORULE
+    enabled: true
+    max_items: 3
+    stale_days: 90
+
+  # ===================== REAL ESTATE =====================
+
+  - name: FHFA (Federal Register)
+    category: Real Estate
+    type: news
+    feed_url: https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=federal-housing-finance-agency
+    enabled: true
+    stale_days: 90
+
+  # ===================== COMMUNICATION SERVICES =====================
+
+  - name: International Telecommunication Union
+    category: Communication Services
+    type: news
+    feed_url: https://www.itu.int/hub/feed/
+
+  - name: IAB
+    category: Communication Services
+    type: news
+    feed_url: https://www.iab.com/feed/
+
+  # ===================== SEMICONDUCTORS =====================
+
+  - name: Semiconductor Digest
+    category: Semiconductors
+    type: news
+    feed_url: https://www.semiconductor-digest.com/feed/
+
+  - name: DIGITIMES
+    category: Semiconductors
+    type: news
+    feed_url: https://www.digitimes.com/rss/daily.xml
+    enabled: true
+
+  - name: Semiconductor Engineering
+    category: Semiconductors
+    type: news
+    feed_url: https://semiengineering.com/feed/
+    enabled: true
+
+  # ===================== DATA CENTERS, CLOUD & AI INFRASTRUCTURE =====================
+
+  - name: Data Center Dynamics
+    category: "Data Centers, Cloud & AI Infrastructure"
+    type: news
+    feed_url: https://www.datacenterdynamics.com/en/rss/
+
+  # ===================== BIOTECH & PHARMA =====================
+
+  - name: U.S. Food and Drug Administration (press releases)
+    category: "Biotech & Pharma"
+    type: news
+    feed_url: https://www.fda.gov/about-fda/contact-fda/stay-informed/rss-feeds/press-releases/rss.xml
+
+  - name: European Medicines Agency
+    category: "Biotech & Pharma"
+    type: news
+    feed_url: https://www.ema.europa.eu/en/news.xml
+
+  - name: BioPharma Dive
+    category: "Biotech & Pharma"
+    type: news
+    feed_url: https://www.biopharmadive.com/feeds/news/
+
+  # ===================== AEROSPACE & DEFENSE =====================
+
+  - name: SIPRI
+    category: "Aerospace & Defense"
+    type: research
+    feed_url: https://www.sipri.org/rss/combined.xml
+
+  - name: Federal Aviation Administration
+    category: "Aerospace & Defense"
+    type: news
+    feed_url: https://www.faa.gov/rss.xml
+    enabled: false   # removed at Bill's request
+
+  - name: U.S. Department of War (contract announcements)
+    category: Aerospace & Defense
+    type: news
+    feed_url: https://www.war.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=400&Site=945&max=10
+    enabled: true
+
+  - name: Defense News
+    category: Aerospace & Defense
+    type: news
+    feed_url: https://www.defensenews.com/arc/outboundfeeds/rss/?outputType=xml
+    enabled: true
+
+  - name: FlightGlobal
+    category: Aerospace & Defense
+    type: news
+    feed_url: https://www.flightglobal.com/rss
+    enabled: true
+
+  # ===================== RENEWABLES & THE POWER GRID =====================
+
+  - name: pv magazine
+    category: "Renewables & the Power Grid"
+    type: news
+    feed_url: https://www.pv-magazine.com/feed/
+
+  # ===================== MINING & METALS =====================
+
+  - name: USGS
+    category: "Mining & Metals"
+    type: news
+    feed_url: https://www.usgs.gov/feed/
+    enabled: false   # removed at Bill's request
+
+  - name: World Steel Association
+    category: "Mining & Metals"
+    type: news
+    feed_url: https://worldsteel.org/feed/
+    enabled: false   # removed at Bill's request
+
+  - name: MINING.COM
+    category: "Mining & Metals"
+    type: news
+    feed_url: https://www.mining.com/feed/
+
+  # ===================== RETAIL =====================
+
+  - name: Retail Dive
+    category: Retail
+    type: news
+    feed_url: https://www.retaildive.com/feeds/news/
+
+  - name: Digital Commerce 360
+    category: Retail
+    type: news
+    feed_url: https://www.digitalcommerce360.com/feed/
+    enabled: true
+
+  # ===================== TRANSPORTATION, LOGISTICS & SHIPPING =====================
+
+  - name: Bureau of Transportation Statistics (Federal Register)
+    category: Transportation, Logistics & Shipping
+    type: news
+    feed_url: https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=transportation-statistics-bureau
+    enabled: true
+    stale_days: 90
+
+  # ===================== TELECOM =====================
+
+  # NO WORKING FEED: blocked from the test server (HTTP 403); may work from your Mac. Homepage: https://www.fcc.gov
+  - name: Federal Communications Commission
+    category: Telecom
+    type: news
+    feed_url: https://www.fcc.gov/news-events/daily-digest.xml
+    enabled: false
+
+  - name: Light Reading
+    category: Telecom
+    type: news
+    feed_url: https://www.lightreading.com/rss.xml
+
+  - name: FCC (Federal Register, rules)
+    category: Telecom
+    type: news
+    feed_url: https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=federal-communications-commission&conditions%5Btype%5D%5B%5D=RULE&conditions%5Btype%5D%5B%5D=PRORULE
+    enabled: true
+    max_items: 3
+    stale_days: 45
+
+  # ===================== MEDIA =====================
+
+  - name: Reuters Institute for the Study of Journalism
+    category: Media
+    type: research
+    feed_url: https://reutersinstitute.politics.ox.ac.uk/rss.xml
+
+  - name: Variety (Business)
+    category: Media
+    type: news
+    feed_url: https://variety.com/v/biz/feed/
+    enabled: false   # removed at Bill's request
+
+  - name: Variety
+    category: Media
+    type: news
+    feed_url: https://variety.com/feed/
+    enabled: false   # removed at Bill's request
+
+  # ===================== REITS & COMMERCIAL REAL ESTATE =====================
+
+  # NO WORKING FEED: feed works but is stale (newest item 2018). Homepage: https://www.reit.com
+  - name: Nareit
+    category: "REITs & Commercial Real Estate"
+    type: news
+    feed_url: https://www.reit.com/rss.xml
+    enabled: false
+
+  # ===================== TECH INDUSTRY & POLICY =====================
+
+  - name: CSET
+    category: "Tech Industry & Policy"
+    type: research
+    feed_url: https://cset.georgetown.edu/feed/
+
+  - name: NTIA
+    category: "Tech Industry & Policy"
+    type: news
+    feed_url: https://www.ntia.gov/rss.xml
+
+  - name: MIT Technology Review
+    category: "Tech Industry & Policy"
+    type: news
+    feed_url: https://www.technologyreview.com/feed/
+
+  - name: Industry and Security Bureau (Federal Register)
+    category: Tech Industry & Policy
+    type: news
+    feed_url: https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=industry-and-security-bureau
+    enabled: true
+    stale_days: 30
+
+  # ===================== CORPORATE FILINGS & EARNINGS =====================
+
+  - name: SEC EDGAR (SEC press releases)
+    category: "Corporate Filings & Earnings"
+    type: news
+    feed_url: https://www.sec.gov/news/pressreleases.rss
+
+  - name: Companies House
+    category: "Corporate Filings & Earnings"
+    type: news
+    feed_url: https://www.gov.uk/government/organisations/companies-house.atom
+    enabled: false   # removed at Bill's request
+
+  # ===================== SUPPLY CHAINS =====================
+
+  - name: Supply Chain Dive
+    category: Supply Chains
+    type: news
+    feed_url: https://www.supplychaindive.com/feeds/news/
+
+  # ===================== TAX & REGULATION =====================
+
+  - name: IRS (Federal Register)
+    category: Tax & Regulation
+    type: news
+    feed_url: https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=internal-revenue-service
+    enabled: true

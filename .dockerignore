@@ -1,0 +1,20 @@
+# Never copied into the server image: secrets, data, tests and repo tooling.
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+.git/
+.github/
+tests/
+venv/
+.venv/
+data/
+logs/
+briefings/
+__pycache__/
+*.pyc
+*.db
+*.db-*
+*.zip
+.DS_Store
+.vscode/

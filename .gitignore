@@ -1,0 +1,24 @@
+# secrets
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# local data and generated output (on the server these live on the /data volume)
+data/
+logs/
+briefings/
+*.db
+*.db-wal
+*.db-shm
+sources.yaml.lock
+
+# tooling
+venv/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/
+*.zip
+old-versions/
