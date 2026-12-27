@@ -20,6 +20,7 @@ import json
 from pathlib import Path
 import os
 import re
+import threading
 from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from urllib.parse import quote, urlencode, urljoin, urlparse
@@ -81,17 +82,180 @@ def user_agent():
 HONEST_UA_HOSTS = ("bankofcanada.ca",)
 
 
-def headers_for(url):
-    """Headers for a download. sec.gov refuses browser-like agents without contact details, so it gets an
-    honest 'Catalyst/1.0 (you@example.com)' one; bankofcanada.ca refuses browser-like agents too; everything
-    else gets the app's normal agent."""
+FEED_ACCEPT = "application/rss+xml, application/atom+xml, application/xml, text/xml;q=0.9, */*;q=0.1"
+
+# Header profiles the automatic fallback tries, in order. "hybrid" is the app's historical
+# browser-like agent (config.USER_AGENT); "honest" is the plain program name "Catalyst/1.0".
+# Some firewalls (Akamai, CloudFront) refuse one and accept the other, and which one they accept
+# differs by site: eia.gov, fdic.gov, bls.gov and fred.stlouisfed.org refuse the hybrid agent,
+# while mining.com refuses the honest one (checked Dec 25, 2026). Trying both means a host that
+# starts filtering one of them keeps working without adding it to HONEST_UA_HOSTS.
+UA_PROFILES = ("hybrid", "honest")
+
+# Statuses that usually mean "this client was refused" rather than "the feed is gone".
+_REFUSED_STATUSES = (401, 403, 406, 409)   # 429/503 left out: rate limits, and a second try would add to them
+
+_PROFILE_LOCK = threading.Lock()
+_PROFILE_MEM = {}          # host -> profile that last worked (kept for this process)
+_PROFILE_FILE = "ua_profiles.json"   # same map, saved in the data folder so restarts keep it
+
+
+def headers_for(url, profile=None, expect_feed=False):
+    """Headers for a download.
+
+    profile=None keeps the old behaviour: sec.gov and HONEST_UA_HOSTS get the honest
+    "Catalyst/1.0" agent, everything else gets the app's normal agent. profile="hybrid" or
+    profile="honest" forces that profile (used by the fallback in get_with_fallback)."""
     import config
     host = (urlparse(url).hostname or "").lower()
-    if host == "sec.gov" or host.endswith(".sec.gov"):
-        return {"User-Agent": user_agent(), "Accept-Encoding": "gzip, deflate"}
-    if any(host == h or host.endswith("." + h) for h in HONEST_UA_HOSTS):
-        return {"User-Agent": user_agent()}
+    if profile is None:
+        if host == "sec.gov" or host.endswith(".sec.gov"):
+            return {"User-Agent": user_agent(), "Accept-Encoding": "gzip, deflate"}
+        if any(host == h or host.endswith("." + h) for h in HONEST_UA_HOSTS):
+            return {"User-Agent": user_agent()}
+        return {"User-Agent": config.USER_AGENT}
+    if profile == "honest":
+        h = {"User-Agent": user_agent()}
+        if expect_feed:
+            h["Accept"] = FEED_ACCEPT
+        if host == "sec.gov" or host.endswith(".sec.gov"):
+            h["Accept-Encoding"] = "gzip, deflate"
+        return h
     return {"User-Agent": config.USER_AGENT}
+
+
+def _profile_path():
+    import config
+    return Path(config.DATA_DIR) / _PROFILE_FILE
+
+
+def _load_profiles():
+    """Remembered profile per host. A missing or unreadable file just means nothing is remembered."""
+    global _PROFILE_MEM
+    with _PROFILE_LOCK:
+        if _PROFILE_MEM:
+            return dict(_PROFILE_MEM)
+        try:
+            data = json.loads(_profile_path().read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                _PROFILE_MEM = {str(k): v for k, v in data.items() if v in UA_PROFILES}
+        except (OSError, ValueError):
+            pass
+        return dict(_PROFILE_MEM)
+
+
+def _default_profile(host):
+    if any(host == h or host.endswith("." + h) for h in HONEST_UA_HOSTS):
+        return "honest"
+    return UA_PROFILES[0]
+
+
+def _remember_profile(host, profile):
+    """Remember only non-default UA choices per host so arbitrary article sites don't bloat ua_profiles.json.
+    If a previously overridden host works with its default again, drop the override.
+    File writes run under _PROFILE_LOCK so parallel feed workers never clobber the temp file."""
+    if not host:
+        return
+    default = _default_profile(host)
+    with _PROFILE_LOCK:
+        if profile == default:
+            if host not in _PROFILE_MEM:
+                return
+            del _PROFILE_MEM[host]
+        else:
+            if _PROFILE_MEM.get(host) == profile:
+                return
+            _PROFILE_MEM[host] = profile
+        snapshot = dict(_PROFILE_MEM)
+        try:
+            path = _profile_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_text(json.dumps(snapshot, indent=1, sort_keys=True), encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError:
+            pass                               # remembering is an optimisation; never fail a download over it
+
+
+def _is_sec(host):
+    return host == "sec.gov" or host.endswith(".sec.gov")
+
+
+def _profile_order(url):
+    host = (urlparse(url).hostname or "").lower()
+    if _is_sec(host):
+        return host, ["honest"]                # SEC asks for an honest agent with contact details
+    order = list(UA_PROFILES)
+    remembered = _load_profiles().get(host)
+    if remembered in order:
+        order.remove(remembered)
+        order.insert(0, remembered)
+    elif _default_profile(host) == "honest":
+        order = ["honest", "hybrid"]
+    return host, order
+
+
+def _looks_like_feed(r):
+    head = r.content[:1500].lstrip().lower()
+    if head.startswith(b"\xef\xbb\xbf"):
+        head = head[3:].lstrip()
+    return any(tag in head for tag in (b"<rss", b"<feed", b"<rdf:rdf"))
+
+
+def _looks_like_html(r):
+    ct = (r.headers.get("content-type") or "").lower()
+    head = r.content[:1500].lstrip().lower()
+    return "html" in ct or head.startswith(b"<!doctype html") or head.startswith(b"<html")
+
+
+def _refused(r, expect_feed):
+    """True when the answer looks like a bot/WAF refusal that another header profile might get past."""
+    if r.status_code in _REFUSED_STATUSES:
+        return True
+    if expect_feed and r.status_code < 400 and not _looks_like_feed(r):
+        # 200/202 with an HTML challenge, interstitial or "page not found" instead of the feed
+        final = (r.url or "").lower()
+        if _looks_like_html(r) or "not-found" in final or "maintenance" in final:
+            return True
+    return False
+
+
+def get_with_fallback(url, timeout=25, max_bytes=5 * 1024 * 1024, allowed_hosts=None, expect_feed=False):
+    """GET through netsafe, trying the other header profile when the first is refused.
+
+    Every attempt is a normal netsafe.get call, so the SSRF checks, per-hop redirect checks,
+    size caps, allowed_hosts and the total deadline all still apply; the attempts share one
+    60-second deadline. The profile that worked is remembered per host (memory + data folder),
+    so later scans start with it and don't trigger the refusal again.
+    Returns the response (the last one if every profile was refused). Raises only if every
+    attempt raised (for example a timeout on each profile); then the first error is raised."""
+    import time
+    import requests
+    host, order = _profile_order(url)
+    end = time.monotonic() + netsafe.DEFAULT_DEADLINE
+    last_resp, first_err = None, None
+    for i, profile in enumerate(order):
+        remaining = end - time.monotonic()
+        if remaining <= 1:
+            break
+        try:
+            r = netsafe.get(url, headers=headers_for(url, profile, expect_feed=expect_feed), timeout=timeout, max_bytes=max_bytes,
+                            deadline=remaining, allowed_hosts=allowed_hosts)
+        except (netsafe.UnsafeURL, netsafe.TooLarge):
+            raise                              # safety refusals are never retried
+        except requests.RequestException as e:
+            # timeouts / dropped connections can also be a silent bot block (e.g. FRED blog)
+            if first_err is None:
+                first_err = e
+            continue
+        last_resp = r
+        if not _refused(r, expect_feed):
+            if not _is_sec(host):
+                _remember_profile(host, profile)
+            return r
+    if last_resp is not None:
+        return last_resp
+    raise first_err
 
 
 def _check_host(url):

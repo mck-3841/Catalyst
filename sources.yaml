@@ -1,24 +1,14 @@
 # =====================================================================
 #  sources.yaml  --  THE LIST OF FEEDS THE APP SCANS
 # =====================================================================
-#  The DEFAULT list. The server copies it to /data/sources.yaml on first
-#  boot; after that, manage sources on Admin > Sources (it edits the /data
-#  copy). Only sources with a feed address or data-source kind are listed;
-#  a source switched off keeps "enabled: false" and a note saying why.
-#
-#  EACH SOURCE IS A SMALL BLOCK LIKE THIS:
-#
-#    - name: Brookings Institution       # shown on the dashboard
-#      category: Research Centers & Think Tanks   # used by the Category filter
-#      type: research                    # "news" or "research"
-#      feed_url: https://www.brookings.edu/feed/?post_type=article
-#      enabled: true                     # optional; false = skip this source
-#      paywalled: false                  # optional; true = headlines/summary only
-#
-#  ADD a source:     copy a block, change the values. Don't know the feed
-#                    address? Run:  python manage.py find-feed https://www.site.com
-#  REMOVE a source:  delete its block, or set  enabled: false
-#  CHECK all feeds:  python manage.py check-feeds
+#  Updated Dec 26, 2026 from pruned_sources_dec26.yaml (89 -> 103 sources: 100 enabled, 3 disabled awaiting handlers).
+#  89 sources: 86 enabled, 3 disabled (USDA ERS, World Bank Open Data, JODI) until their Catalyst handlers ship.
+#  Analyst review fixes applied Dec 26, 2026: BLS API restored in place of direct BLS RSS; direct FDIC RSS removed;
+#  IMF switched to Google News RSS; FINRA switched to regulatory notices RSS; stale_days added to OFR, IAB, NTIA, Reuters Institute.
+#  Kept: every source that was enabled on live, plus FRED Rates and Spreads (turned on, standing rule),
+#  plus Bank of Canada (fixed and turned on), plus USDA ERS, World Bank Open Data and JODI (fixed, kept off until handlers ship),
+#  plus BLS Economic Indicators (API) (restored, turned on).
+#  Deleted: the other 50 sources that were switched off, including the FRED blog RSS (standing rule: stays off).
 #
 #  Rules: keep the two spaces before "- name" and four before the other
 #  lines; put text containing a colon (:) or # inside "double quotes".
@@ -26,30 +16,6 @@
 
 sources:
 
-  # ===================== GENERAL NEWS & REFERENCE =====================
-
-  - name: BBC World News
-    category: "General News & Reference"
-    type: news
-    feed_url: https://feeds.bbci.co.uk/news/world/rss.xml
-    enabled: false   # removed at Bill's request
-
-  - name: PBS NewsHour
-    category: "General News & Reference"
-    type: news
-    feed_url: https://www.pbs.org/newshour/feeds/rss/headlines
-    enabled: false   # removed at Bill's request
-
-  - name: PBS NewsHour (Economy)
-    category: "General News & Reference"
-    type: news
-    feed_url: https://www.pbs.org/newshour/feeds/rss/economy
-    enabled: false   # removed at Bill's request
-
-  - name: Electronic Frontier Foundation
-    category: "General News & Reference"
-    type: news
-    feed_url: https://www.eff.org/rss/updates.xml
 
   # ===================== RESEARCH CENTERS & THINK TANKS =====================
 
@@ -68,15 +34,11 @@ sources:
     type: research
     feed_url: https://www.nber.org/rss/new.xml
 
-  - name: Urban Institute
-    category: "Research Centers & Think Tanks"
-    type: research
-    feed_url: https://www.urban.org/research/rss.xml
-
   - name: Brookings Institution
     category: "Research Centers & Think Tanks"
     type: research
     feed_url: https://www.brookings.edu/feed/?post_type=article
+    enabled: true
 
   - name: Yale Budget Lab
     category: "Research Centers & Think Tanks"
@@ -95,48 +57,62 @@ sources:
     max_items: 4
     stale_days: 30
 
-  - name: Oxford Institute for Energy Studies
-    category: "Research Centers & Think Tanks"
-    type: research
-    feed_url: https://www.oxfordenergy.org/publications/feed/
-    enabled: false
-
   - name: Harvard Law School Forum on Corporate Governance
     category: Research Centers & Think Tanks
     type: research
     feed_url: https://corpgov.law.harvard.edu/feed/
     enabled: true
 
-  # ===================== ECONOMIC DATA & STATISTICS =====================
 
-  # NO WORKING FEED: FRED Blog; fred.stlouisfed.org refused connections from the test server; may work from your Mac. Homepage: https://fred.stlouisfed.org/
-  - name: FRED
-    category: "Economic Data & Statistics"
+  # ADDED Dec 26, 2026: European economic policy think tank (feedparser handles undeclared &nbsp; entities).
+  - name: Bruegel Publications
+    category: "Research Centers & Think Tanks"
     type: research
-    feed_url: https://fred.stlouisfed.org/blog/rss/
-    enabled: false
+    feed_url: https://www.bruegel.org/feed/publications-feed.xml
+    enabled: true
+    stale_days: 30
+
+
+  # ===================== ECONOMIC DATA & STATISTICS =====================
 
   - name: Bureau of Economic Analysis (releases)
     category: "Economic Data & Statistics"
     type: news
     feed_url: https://apps.bea.gov/rss/rss.xml
+    enabled: true
 
-  # NO WORKING FEED: blocks automated readers from the test server (HTTP 403); may work from your Mac. Homepage: https://www.bls.gov
-  - name: Bureau of Labor Statistics
-    category: "Economic Data & Statistics"
+  # RESTORED Dec 26, 2026 (Analyst review): replaces the direct Bureau of Labor Statistics RSS, which returns HTTP 403 from servers.
+  - name: BLS Economic Indicators (API)
+    category: Economic Data & Statistics
     type: news
-    feed_url: https://www.bls.gov/feed/bls_latest.rss
-    enabled: false
+    feed_url: https://api.bls.gov/publicAPI/v1/timeseries/data/
+    enabled: true
+    kind: bls
+    max_items: 8
+    stale_days: 45
 
   - name: U.S. Census Bureau (economic indicators)
     category: "Economic Data & Statistics"
     type: news
     feed_url: https://www.census.gov/economic-indicators/indicator.xml
+    enabled: true
 
   - name: Eurostat (Euro indicators)
     category: "Economic Data & Statistics"
     type: news
     feed_url: https://ec.europa.eu/eurostat/news/euro-indicators?p_p_id=estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK&p_p_lifecycle=2&p_p_state=normal&p_p_mode=view&p_p_resource_id=atom&p_p_cacheability=cacheLevelPage&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_pageNumber=1&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_pageSize=11&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_sort=lastUpdateDate&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_collection=CAT_PREREL
+    enabled: true
+
+  # FIXED Dec 26, 2026: scans only the "Data & Resources" section (Data360 search, https://data360.worldbank.org/en/search)
+  # via its public JSON search API. NEEDS A SMALL CATALYST HANDLER: kind worldbank_data360 in apisources.py (not built yet).
+  - name: World Bank Open Data
+    category: "Economic Data & Statistics"
+    type: news
+    feed_url: "https://data360.worldbank.org/en/search"
+    enabled: false
+    kind: worldbank_data360
+    max_items: 6
+    stale_days: 45
 
   - name: U.S. Treasury Auction Results
     category: Economic Data & Statistics
@@ -165,15 +141,7 @@ sources:
     max_items: 2
     stale_days: 45
 
-  - name: BLS Economic Indicators (API)
-    category: Economic Data & Statistics
-    type: news
-    feed_url: https://api.bls.gov/publicAPI/v1/timeseries/data/
-    enabled: true
-    kind: bls
-    max_items: 8
-    stale_days: 45
-
+  # Standing rule: kept ON (was OFF in the Dec 25 live backup).
   - name: FRED Rates and Spreads (St. Louis Fed API)
     category: Economic Data & Statistics
     type: news
@@ -183,19 +151,22 @@ sources:
     max_items: 4
     stale_days: 45
 
+
   # ===================== GLOBAL ECONOMIC POLICY & TRADE =====================
 
-  # NO WORKING FEED: blocked from the test server (HTTP 403); may work from your Mac. Homepage: https://www.imf.org
+  # PATCHED Dec 26, 2026 (Analyst review): IMF's own RSS returns HTTP 403 from servers; uses a Google News RSS search of imf.org instead.
   - name: International Monetary Fund
     category: "Global Economic Policy & Trade"
     type: news
-    feed_url: https://www.imf.org/en/News/RSS?language=eng
-    enabled: false
+    feed_url: "https://news.google.com/rss/search?q=site%3Aimf.org+when%3A30d&hl=en-US&gl=US&ceid=US:en"
+    enabled: true
 
   - name: World Trade Organization
     category: "Global Economic Policy & Trade"
     type: news
     feed_url: https://www.wto.org/library/rss/latest_news_e.xml
+    enabled: true
+
 
   # ===================== U.S. BANKING & REGULATION =====================
 
@@ -203,6 +174,7 @@ sources:
     category: "U.S. Banking & Regulation"
     type: news
     feed_url: https://www.federalreserve.gov/feeds/press_all.xml
+    enabled: true
 
   - name: Federal Reserve (FEDS working papers)
     category: "U.S. Banking & Regulation"
@@ -214,21 +186,18 @@ sources:
     type: research
     feed_url: https://www.federalreserve.gov/feeds/feds_notes.xml
 
-  - name: FDIC
-    category: "U.S. Banking & Regulation"
-    type: news
-    feed_url: https://www.fdic.gov/rss.xml
-    enabled: false
-
   - name: Office of the Comptroller of the Currency
     category: "U.S. Banking & Regulation"
     type: news
     feed_url: https://www.occ.gov/rss/occ_news.xml
+    enabled: true
 
   - name: Office of Financial Research
     category: "U.S. Banking & Regulation"
     type: research
     feed_url: https://www.financialresearch.gov/feed.rss
+    enabled: true
+    stale_days: 45
 
   - name: FDIC (Federal Register)
     category: U.S. Banking & Regulation
@@ -265,12 +234,23 @@ sources:
     enabled: true
     stale_days: 45
 
+
+  # ADDED Dec 26, 2026: CFTC disabled direct RSS in Oct 2026; using Federal Register RSS.
+  - name: CFTC (Federal Register)
+    category: "U.S. Banking & Regulation"
+    type: news
+    feed_url: https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=commodity-futures-trading-commission
+    enabled: true
+    stale_days: 45
+
+
   # ===================== GLOBAL BANKING =====================
 
   - name: Bank for International Settlements
     category: Global Banking
     type: research
     feed_url: https://www.bis.org/doclist/bis_fsi_publs.rss
+    enabled: true
 
   - name: Bank for International Settlements (working papers)
     category: Global Banking
@@ -286,6 +266,7 @@ sources:
     category: Global Banking
     type: news
     feed_url: https://www.fsb.org/feed/
+
 
   # ===================== CENTRAL BANKS =====================
 
@@ -303,6 +284,7 @@ sources:
     category: Central Banks
     type: news
     feed_url: https://www.bankofengland.co.uk/rss/news
+    enabled: true
 
   - name: Bank of England (publications)
     category: Central Banks
@@ -313,11 +295,15 @@ sources:
     category: Central Banks
     type: news
     feed_url: https://www.boj.or.jp/en/rss/whatsnew.xml
+    enabled: true
 
+  # FIXED Dec 26, 2026: existing feed verified (HTTP 200, RSS 1.0, 10 items, newest Dec 9, 2026). Turned on.
   - name: Bank of Canada (press releases)
     category: Central Banks
     type: news
     feed_url: https://www.bankofcanada.ca/content_type/press-releases/feed/
+    enabled: true
+    stale_days: 30
 
   - name: NY Fed Liberty Street Economics
     category: Central Banks
@@ -325,12 +311,40 @@ sources:
     feed_url: https://libertystreeteconomics.newyorkfed.org/feed/
     enabled: true
 
+
+  # ADDED Dec 26, 2026: Central bank press releases.
+  - name: Swiss National Bank
+    category: "Central Banks"
+    type: news
+    feed_url: https://www.snb.ch/public/en/rss/pressrel
+    enabled: true
+    stale_days: 30
+
+  # ADDED Dec 26, 2026: Single-item RSS holding only the latest media release; relies on regular scans.
+  - name: Reserve Bank of Australia
+    category: "Central Banks"
+    type: news
+    feed_url: https://www.rba.gov.au/rss/rss-cb-media-releases.xml
+    enabled: true
+    stale_days: 45
+
+  # ADDED Dec 26, 2026: Verified working in Catalyst fetcher despite server's quirky Content-Encoding header.
+  - name: Riksbank
+    category: "Central Banks"
+    type: news
+    feed_url: https://www.riksbank.se/en-gb/rss/press-releases/
+    enabled: true
+    stale_days: 30
+
+
   # ===================== FINANCIALS =====================
 
+  # PATCHED Dec 26, 2026 (Analyst review): finra.org/rss.xml stale since Nov 12; switched to FINRA regulatory notices RSS.
   - name: FINRA
     category: Financials
     type: news
-    feed_url: https://www.finra.org/rss.xml
+    feed_url: https://www.finra.org/rules-guidance/notices/rss
+    enabled: true
 
   - name: Journal of Finance (Wiley, latest articles)
     category: Financials
@@ -345,12 +359,14 @@ sources:
     feed_url: https://www.bankingdive.com/feeds/news/
     enabled: true
 
+
   # ===================== INFORMATION TECHNOLOGY =====================
 
   - name: NIST
     category: Information Technology
     type: news
     feed_url: https://www.nist.gov/news-events/news/rss.xml
+    enabled: true
 
   - name: IEEE Spectrum
     category: Information Technology
@@ -363,22 +379,27 @@ sources:
     feed_url: https://www.cisa.gov/cybersecurity-advisories/all.xml
     enabled: true
 
+
   # ===================== HEALTH CARE =====================
 
   - name: KFF
     category: Health Care
     type: research
     feed_url: https://www.kff.org/feed/
+    enabled: true
 
   - name: "Centers for Medicare & Medicaid Services"
     category: Health Care
     type: news
     feed_url: https://www.cms.gov/newsroom/rss-feeds
+    enabled: true
 
   - name: "Becker's Hospital Review"
     category: Health Care
     type: news
     feed_url: https://www.beckershospitalreview.com/feed/
+    enabled: true
+
 
   # ===================== CONSUMER DISCRETIONARY =====================
 
@@ -394,12 +415,25 @@ sources:
     enabled: true
     stale_days: 45
 
+
   # ===================== CONSUMER STAPLES =====================
+
+  # FIXED Dec 26, 2026: ERS has no working RSS (https://www.ers.usda.gov/rss.xml returns an empty feed).
+  # Reads the monthly Food Price Outlook summary page. NEEDS A SMALL CATALYST HANDLER: kind ers_fpo in apisources.py (not built yet).
+  - name: USDA Economic Research Service
+    category: Consumer Staples
+    type: news
+    feed_url: https://www.ers.usda.gov/data-products/food-price-outlook/summary-findings
+    enabled: false
+    kind: ers_fpo
+    max_items: 2
+    stale_days: 45
 
   - name: Food Dive
     category: Consumer Staples
     type: news
     feed_url: https://www.fooddive.com/feeds/news/
+
 
   # ===================== ENERGY =====================
 
@@ -422,12 +456,22 @@ sources:
     max_items: 3
     stale_days: 21
 
+
+  # ADDED Dec 26, 2026: Global nuclear energy industry news.
+  - name: World Nuclear News
+    category: Energy
+    type: news
+    feed_url: https://www.world-nuclear-news.org/rss
+    enabled: true
+
+
   # ===================== INDUSTRIALS =====================
 
   - name: IndustryWeek
     category: Industrials
     type: news
     feed_url: https://www.industryweek.com/__rss/website-scheduled-content.xml?input=%7B%22sectionAlias%22%3A%22home%22%7D
+
 
   # ===================== MATERIALS =====================
 
@@ -436,11 +480,6 @@ sources:
     type: news
     feed_url: https://cen.acs.org/feeds/rss/latestnews.xml
 
-  - name: American Chemistry Council
-    category: Materials
-    type: news
-    feed_url: https://www.americanchemistry.com/api/rss/press-releases.rss
-    enabled: false   # removed at Bill's request
 
   # ===================== UTILITIES =====================
 
@@ -457,6 +496,7 @@ sources:
     max_items: 3
     stale_days: 90
 
+
   # ===================== REAL ESTATE =====================
 
   - name: FHFA (Federal Register)
@@ -465,6 +505,22 @@ sources:
     feed_url: https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=federal-housing-finance-agency
     enabled: true
     stale_days: 90
+
+
+  # ADDED Dec 26, 2026: U.S. housing and mortgage industry news.
+  - name: HousingWire
+    category: "Real Estate"
+    type: news
+    feed_url: https://www.housingwire.com/feed/
+    enabled: true
+
+  # ADDED Dec 26, 2026: National commercial real estate news.
+  - name: Bisnow National
+    category: "Real Estate"
+    type: news
+    feed_url: https://www.bisnow.com/rss/national
+    enabled: true
+
 
   # ===================== COMMUNICATION SERVICES =====================
 
@@ -477,6 +533,8 @@ sources:
     category: Communication Services
     type: news
     feed_url: https://www.iab.com/feed/
+    stale_days: 30
+
 
   # ===================== SEMICONDUCTORS =====================
 
@@ -497,12 +555,22 @@ sources:
     feed_url: https://semiengineering.com/feed/
     enabled: true
 
+
   # ===================== DATA CENTERS, CLOUD & AI INFRASTRUCTURE =====================
 
   - name: Data Center Dynamics
     category: "Data Centers, Cloud & AI Infrastructure"
     type: news
     feed_url: https://www.datacenterdynamics.com/en/rss/
+
+
+  # ADDED Dec 26, 2026: Data center, HPC, and AI infrastructure coverage.
+  - name: The Next Platform
+    category: "Data Centers, Cloud & AI Infrastructure"
+    type: news
+    feed_url: https://www.nextplatform.com/feed/
+    enabled: true
+
 
   # ===================== BIOTECH & PHARMA =====================
 
@@ -521,18 +589,8 @@ sources:
     type: news
     feed_url: https://www.biopharmadive.com/feeds/news/
 
+
   # ===================== AEROSPACE & DEFENSE =====================
-
-  - name: SIPRI
-    category: "Aerospace & Defense"
-    type: research
-    feed_url: https://www.sipri.org/rss/combined.xml
-
-  - name: Federal Aviation Administration
-    category: "Aerospace & Defense"
-    type: news
-    feed_url: https://www.faa.gov/rss.xml
-    enabled: false   # removed at Bill's request
 
   - name: U.S. Department of War (contract announcements)
     category: Aerospace & Defense
@@ -552,6 +610,29 @@ sources:
     feed_url: https://www.flightglobal.com/rss
     enabled: true
 
+
+  # ===================== OIL & GAS =====================
+
+  # FIXED Dec 26, 2026: JODI news RSS is broken (HTTP 500). Reads the monthly JODI-Oil CSV files instead.
+  # NEEDS A SMALL CATALYST HANDLER: kind jodi_oil in apisources.py (not built yet).
+  - name: JODI
+    category: "Oil & Gas"
+    type: news
+    feed_url: https://www.jodidata.org/oil/database/data-downloads.aspx
+    enabled: false
+    kind: jodi_oil
+    max_items: 2
+    stale_days: 60
+
+
+  # ADDED Dec 26, 2026: Oil & gas industry news.
+  - name: Rigzone
+    category: "Oil & Gas"
+    type: news
+    feed_url: https://www.rigzone.com/news/rss/rigzone_latest.aspx
+    enabled: true
+
+
   # ===================== RENEWABLES & THE POWER GRID =====================
 
   - name: pv magazine
@@ -559,24 +640,14 @@ sources:
     type: news
     feed_url: https://www.pv-magazine.com/feed/
 
+
   # ===================== MINING & METALS =====================
-
-  - name: USGS
-    category: "Mining & Metals"
-    type: news
-    feed_url: https://www.usgs.gov/feed/
-    enabled: false   # removed at Bill's request
-
-  - name: World Steel Association
-    category: "Mining & Metals"
-    type: news
-    feed_url: https://worldsteel.org/feed/
-    enabled: false   # removed at Bill's request
 
   - name: MINING.COM
     category: "Mining & Metals"
     type: news
     feed_url: https://www.mining.com/feed/
+
 
   # ===================== RETAIL =====================
 
@@ -591,6 +662,7 @@ sources:
     feed_url: https://www.digitalcommerce360.com/feed/
     enabled: true
 
+
   # ===================== TRANSPORTATION, LOGISTICS & SHIPPING =====================
 
   - name: Bureau of Transportation Statistics (Federal Register)
@@ -600,14 +672,23 @@ sources:
     enabled: true
     stale_days: 90
 
-  # ===================== TELECOM =====================
 
-  # NO WORKING FEED: blocked from the test server (HTTP 403); may work from your Mac. Homepage: https://www.fcc.gov
-  - name: Federal Communications Commission
-    category: Telecom
+  # ADDED Dec 26, 2026: Freight & logistics news (keep max_items unset; feed has 6 pinned 2021-2022 items at top).
+  - name: FreightWaves
+    category: "Transportation, Logistics & Shipping"
     type: news
-    feed_url: https://www.fcc.gov/news-events/daily-digest.xml
-    enabled: false
+    feed_url: https://www.freightwaves.com/news/feed
+    enabled: true
+
+  # ADDED Dec 26, 2026: Global maritime and shipping news.
+  - name: gCaptain
+    category: "Transportation, Logistics & Shipping"
+    type: news
+    feed_url: https://gcaptain.com/feed/
+    enabled: true
+
+
+  # ===================== TELECOM =====================
 
   - name: Light Reading
     category: Telecom
@@ -622,33 +703,15 @@ sources:
     max_items: 3
     stale_days: 45
 
+
   # ===================== MEDIA =====================
 
   - name: Reuters Institute for the Study of Journalism
     category: Media
     type: research
     feed_url: https://reutersinstitute.politics.ox.ac.uk/rss.xml
+    stale_days: 45
 
-  - name: Variety (Business)
-    category: Media
-    type: news
-    feed_url: https://variety.com/v/biz/feed/
-    enabled: false   # removed at Bill's request
-
-  - name: Variety
-    category: Media
-    type: news
-    feed_url: https://variety.com/feed/
-    enabled: false   # removed at Bill's request
-
-  # ===================== REITS & COMMERCIAL REAL ESTATE =====================
-
-  # NO WORKING FEED: feed works but is stale (newest item 2018). Homepage: https://www.reit.com
-  - name: Nareit
-    category: "REITs & Commercial Real Estate"
-    type: news
-    feed_url: https://www.reit.com/rss.xml
-    enabled: false
 
   # ===================== TECH INDUSTRY & POLICY =====================
 
@@ -661,6 +724,7 @@ sources:
     category: "Tech Industry & Policy"
     type: news
     feed_url: https://www.ntia.gov/rss.xml
+    stale_days: 30
 
   - name: MIT Technology Review
     category: "Tech Industry & Policy"
@@ -674,6 +738,7 @@ sources:
     enabled: true
     stale_days: 30
 
+
   # ===================== CORPORATE FILINGS & EARNINGS =====================
 
   - name: SEC EDGAR (SEC press releases)
@@ -681,11 +746,13 @@ sources:
     type: news
     feed_url: https://www.sec.gov/news/pressreleases.rss
 
-  - name: Companies House
+  # ADDED Dec 26, 2026: daily weekday recaps + weekly digest of Form 4 open-market insider purchases & cluster buys.
+  - name: Insider Cluster
     category: "Corporate Filings & Earnings"
     type: news
-    feed_url: https://www.gov.uk/government/organisations/companies-house.atom
-    enabled: false   # removed at Bill's request
+    feed_url: https://insidercluster.net/feed.xml
+    enabled: true
+
 
   # ===================== SUPPLY CHAINS =====================
 
@@ -694,10 +761,26 @@ sources:
     type: news
     feed_url: https://www.supplychaindive.com/feeds/news/
 
+
   # ===================== TAX & REGULATION =====================
 
   - name: IRS (Federal Register)
     category: Tax & Regulation
     type: news
     feed_url: https://www.federalregister.gov/api/v1/documents.rss?conditions%5Bagencies%5D%5B%5D=internal-revenue-service
+    enabled: true
+
+  # ADDED Dec 26, 2026: Congressional Budget Office reports and fiscal analysis.
+  - name: CBO Publications
+    category: "Tax & Regulation"
+    type: research
+    feed_url: https://www.cbo.gov/publications/all/rss.xml
+    enabled: true
+    stale_days: 30
+
+  # ADDED Dec 26, 2026: DOJ Antitrust Division press releases.
+  - name: DOJ Antitrust Division
+    category: "Tax & Regulation"
+    type: news
+    feed_url: https://www.justice.gov/news/rss?type=press_release&field_component=376&search_api_language=en
     enabled: true

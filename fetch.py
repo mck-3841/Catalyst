@@ -46,7 +46,7 @@ def _iso(struct):
 
 
 _LOOSE_DATE_FORMATS = ("%B %d, %Y %H:%M:%S %z", "%b %d, %Y %H:%M:%S %z", "%B %d, %Y %H:%M:%S", "%b %d, %Y %H:%M:%S",
-                       "%B %d, %Y", "%b %d, %Y")
+                       "%B %d, %Y", "%b %d, %Y", "%a, %m/%d/%Y - %H:%M")
 
 
 def _loose_date(text):
@@ -79,8 +79,8 @@ def fetch_feed(source):
         return apisources.fetch(source)
     if _is_nber(source["feed_url"]):
         return _fetch_nber(source)
-    r = netsafe.get(source["feed_url"], headers=apisources.headers_for(source["feed_url"]), timeout=25,
-                    max_bytes=netsafe.FEED_MAX_BYTES)
+    r = apisources.get_with_fallback(source["feed_url"], timeout=25, max_bytes=netsafe.FEED_MAX_BYTES,
+                                     expect_feed=True)
     r.raise_for_status()
     entries = _parse_feed(r.content, source["feed_url"])
     return entries
@@ -98,8 +98,8 @@ def _fetch_nber(source):
     (apisources.nber_repec). As soon as the official feed answers with items again, it is used."""
     problem = None
     try:
-        r = netsafe.get(source["feed_url"], headers=apisources.headers_for(source["feed_url"]), timeout=25,
-                        max_bytes=netsafe.FEED_MAX_BYTES)
+        r = apisources.get_with_fallback(source["feed_url"], timeout=25, max_bytes=netsafe.FEED_MAX_BYTES,
+                                         expect_feed=True)
         if r.status_code >= 400:
             problem = f"HTTP {r.status_code}"
         elif "maintenance" in (r.url or "").lower():
@@ -162,7 +162,7 @@ def fetch_article_text(url):
     (paywalls, blocked pages, PDFs...), in which case the feed summary is used instead."""
     try:
         import trafilatura
-        r = netsafe.get(url, headers=apisources.headers_for(url), timeout=25, max_bytes=netsafe.PAGE_MAX_BYTES)
+        r = apisources.get_with_fallback(url, timeout=25, max_bytes=netsafe.PAGE_MAX_BYTES)
         if r.status_code != 200 or "html" not in r.headers.get("content-type", "html"):
             return ""
         # Pass the raw bytes so trafilatura detects the page's character encoding itself
@@ -277,6 +277,7 @@ def collect(con, sources=None, max_new=None, max_per_source=None, log=print):
         chosen += _round_robin(news_group, max_new - len(chosen))
 
     new_ids = []
+    last_page_host = None
     for src, ent in chosen:
         if ent.get("body_fn"):                       # e.g. the text of an SEC filing; fetched only for chosen items
             try:
@@ -287,7 +288,11 @@ def collect(con, sources=None, max_new=None, max_per_source=None, log=print):
         elif ent.get("no_article"):                  # data points: the summary is the whole item
             text, content_source = "", "feed summary"
         else:
+            host = (urlparse(ent["link"]).hostname or "").lower()
+            if host and host == last_page_host:
+                time.sleep(0.2)                  # be polite: same website as the previous article page
             text = fetch_article_text(ent["link"])
+            last_page_host = host
             content_source = "article" if len(text) > 400 else "feed summary"
         content = text if (content_source == "article" or (ent.get("body_fn") and len(text) > 200)) else ent["summary"]
         cur = con.execute(
@@ -307,7 +312,6 @@ def collect(con, sources=None, max_new=None, max_per_source=None, log=print):
             con.execute("UPDATE feed_health SET last_new_item=? WHERE source=?", (now_iso(), src["name"]))
             con.execute("INSERT INTO item_versions (item_id, title, content, content_hash, seen_at) VALUES (?,?,?,?,?)",
                         (cur.lastrowid, ent["title"], content, _hash(content), now_iso()))
-        time.sleep(0.2)  # be polite to websites
     con.commit()
     return new_ids, edits, errors
 
@@ -344,6 +348,7 @@ def recheck_pages(con, limit=None, log=print):
     cutoff = (datetime.now(timezone.utc) - timedelta(days=config.RECHECK_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     rows = con.execute(
         """SELECT * FROM items WHERE content_source='article' AND published >= ?
+             AND coalesce(screened_out, 0) = 0
            ORDER BY last_checked ASC LIMIT ?""", (cutoff, limit)).fetchall()
     edits = []
     for row in rows:

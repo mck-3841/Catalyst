@@ -16,7 +16,7 @@ used to make admin codes. After a restore, set up two-step sign-in again (README
 Retention: 7 daily and 4 weekly snapshots. Each night the repo is replaced by ONE new commit with no
 parent (an "orphan" commit, force-pushed), so its history never grows: only the 11 snapshots exist.
 
-Secrets: BACKUP_REPO (e.g. owner/catalyst-backups) and BACKUP_TOKEN, or ARCHIVE_TOKEN if your
+Secrets: BACKUP_REPO (e.g. mrgerbert/catalyst-backups) and BACKUP_TOKEN, or ARCHIVE_TOKEN if your
 fine-grained token covers both repositories (Contents: read and write).
 Without BACKUP_REPO, snapshots are kept on the data disk only (<data>/backups/snapshots/, last 7).
 """

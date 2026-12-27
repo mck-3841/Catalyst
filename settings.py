@@ -16,7 +16,7 @@ DEFAULTS = {
         "skip_categories": [],
         "always_keep_keywords": [],
     },
-    "batch": {"enabled": True, "size": 8, "short_article_chars": 4000},
+    "batch": {"enabled": True, "size": 8, "short_article_chars": 6000},
     "briefing": {"enabled": True, "after_hour": 15, "top_n": 5, "lookback_hours": 24,
                  "save_to_archive": True},
     "watchlist": [],

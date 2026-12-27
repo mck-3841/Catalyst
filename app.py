@@ -69,7 +69,7 @@ def local(ts):
 def watch_pattern():
     """{ticker: compiled pattern} from settings.yaml's watchlist."""
     out = {}
-    for w in S.load(reload=True).get("watchlist") or []:
+    for w in S.load().get("watchlist") or []:
         if not isinstance(w, dict) or not w.get("ticker"):
             continue
         t = str(w["ticker"]).strip().upper()
@@ -395,8 +395,9 @@ if SHOW_FILTERS and active_filters:
                       + " &middot; ".join(ui.esc(f) for f in active_filters) + '</div>', unsafe_allow_html=True)
         c_f2.button("Clear filters", key="clear_filters", on_click=_clear_filters, width="stretch")
 
-# All members of each repeat-story group (so a card can list every outlet, even filtered-out ones)
-cluster_members = {k: g for k, g in items.groupby("cluster")} if group else {}
+# All members of each repeat-story group (so a card can list every outlet, even filtered-out ones).
+# Built by link_others() the first time a story card needs it, so tabs without story cards skip this work.
+cluster_members = None
 
 
 def collapse(frame):
@@ -451,6 +452,9 @@ def load_quotes(symbols):
 
 def link_others(row):
     """Other outlets that carried the same story (for the 'Also reported by' line)."""
+    global cluster_members
+    if cluster_members is None:
+        cluster_members = {k: g for k, g in items.groupby("cluster")} if group else {}
     members = cluster_members.get(row["cluster"]) if group else None
     if members is None or len(members) <= 1:
         return []

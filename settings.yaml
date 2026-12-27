@@ -81,7 +81,7 @@ screening:
 batch:
   enabled: true
   size: 8                     # articles per AI call (5-10 is sensible)
-  short_article_chars: 4000   # articles up to this many characters count as "short"
+  short_article_chars: 6000   # articles up to this many characters count as "short"
 
 # ---- 4. Daily briefing ----------------------------------------------
 # After the first scan that finishes at or after after_hour (24-hour

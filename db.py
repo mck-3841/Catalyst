@@ -71,6 +71,8 @@ CREATE TABLE IF NOT EXISTS scan_runs (
 );
 CREATE INDEX IF NOT EXISTS idx_items_published ON items(published);
 CREATE INDEX IF NOT EXISTS idx_items_story ON items(story_id);
+CREATE INDEX IF NOT EXISTS idx_items_link ON items(link);
+CREATE INDEX IF NOT EXISTS idx_items_source_title_hash ON items(source, title_hash);
 -- Version 2 tables (added automatically to older databases, nothing is lost)
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS briefings (
