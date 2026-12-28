@@ -15,8 +15,11 @@ Safety rules:
   * A source whose key is missing is skipped quietly (SourceSkipped): no error, no failure count.
 """
 import calendar
+import csv
 import html as _html
+import io
 import json
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 import os
 import re
@@ -38,6 +41,9 @@ ALLOWED_HOSTS = {
     "www.jchs.harvard.edu", "jchs.harvard.edu",
     "ideas.repec.org",
     "finnhub.io",                                   # earnings calendar (econcal.py, optional key)
+    "data360api.worldbank.org",
+    "www.ers.usda.gov", "ers.usda.gov",
+    "www.jodidata.org", "jodidata.org",
 }
 KEY_VARS = ("FRED_API_KEY", "EIA_API_KEY", "BLS_API_KEY", "FINNHUB_API_KEY")
 _KEY_PARAM = re.compile(r"((?:api[_-]?key|registrationkey|token)=)[^&\s'\"]+", re.I)
@@ -1140,6 +1146,571 @@ def nber_repec(source):
 NBER_REPEC_NEWEST = 15
 
 
+# ------------------------------------------------------------------ World Bank Data360 (keyless JSON search API)
+WB_DATA360_SEARCH_URL = "https://data360api.worldbank.org/data360/searchv2"
+WB_DATA360_SELECT = (
+    "id,idno,type,series_description/name,series_description/database_id,"
+    "series_description/date_last_update,series_description/date_released,"
+    "series_description/definition_long,series_description/periodicity,"
+    "metadata_information/producers"
+)
+
+
+def _truncate_text(text, limit=250):
+    clean = re.sub(r"\s+", " ", _html.unescape(str(text or ""))).strip()
+    if len(clean) <= limit:
+        return clean
+    cut = clean[:limit].rsplit(" ", 1)[0].rstrip(" ,;:-")
+    return (cut if len(cut) >= limit // 2 else clean[:limit].rstrip()) + "..."
+
+
+def _wb_producers(row):
+    meta = row.get("metadata_information")
+    if not isinstance(meta, dict):
+        return ""
+    raw = meta.get("producers")
+    if not isinstance(raw, list):
+        return ""
+    names = []
+    for p in raw:
+        if isinstance(p, dict):
+            n = str(p.get("name") or p.get("affiliation") or "").strip()
+        else:
+            n = str(p or "").strip()
+        if n and n not in names:
+            names.append(n)
+    return ", ".join(names[:3])
+
+
+def worldbank_data360(source):
+    """Latest updated datasets from World Bank Data360 (keyless POST searchv2)."""
+    limit = int(source.get("max_items") or 6)
+    limit = max(1, min(limit, 25))
+    body = {
+        "search": "*",
+        "count": True,
+        "top": limit,
+        "filter": "type eq 'dataset'",
+        "orderby": "series_description/date_last_update desc",
+        "select": WB_DATA360_SELECT,
+    }
+    _check_host(WB_DATA360_SEARCH_URL)
+    try:
+        r = netsafe.post(
+            WB_DATA360_SEARCH_URL,
+            body,
+            headers={"User-Agent": user_agent(), "Accept": "application/json"},
+            timeout=25,
+            max_bytes=512 * 1024,
+            deadline=60,
+            allowed_hosts=ALLOWED_HOSTS,
+        )
+        if r.status_code >= 400:
+            raise ApiError(f"HTTP {r.status_code} from {urlparse(WB_DATA360_SEARCH_URL).hostname}")
+    except ApiError:
+        raise
+    except Exception as e:
+        raise ApiError(redact(f"{e.__class__.__name__}: {e}")[:300])
+    try:
+        data = json.loads(r.content.decode("utf-8", errors="replace"))
+    except ValueError:
+        raise ApiError("data360api.worldbank.org did not return JSON")
+    if not isinstance(data, dict) or not isinstance(data.get("value"), list):
+        raise ApiError("World Bank Data360: response JSON missing 'value' list")
+
+    out = []
+    seen = set()
+    for row in data["value"]:
+        if not isinstance(row, dict):
+            continue
+        sd = row.get("series_description")
+        if not isinstance(sd, dict):
+            continue
+        db_id = str(sd.get("database_id") or "").strip()
+        updated = str(sd.get("date_last_update") or "").strip()[:10]
+        if not db_id or not re.fullmatch(r"[A-Za-z0-9_.-]+", db_id):
+            continue
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", updated):
+            continue
+        try:
+            date.fromisoformat(updated)
+        except ValueError:
+            continue
+        guid = f"wb-data360:{db_id}:{updated}"
+        if guid in seen:
+            continue
+        seen.add(guid)
+        name = re.sub(r"\s+", " ", str(sd.get("name") or db_id)).strip()
+        periodicity = str(sd.get("periodicity") or "").strip()
+        producer = _wb_producers(row)
+        defn = _truncate_text(sd.get("definition_long") or "", 250)
+        parts = [f"World Bank Data360 dataset: {name} ({db_id}). Updated {_nice_date(updated)}."]
+        if periodicity:
+            parts.append(f"Periodicity: {periodicity}.")
+        if producer:
+            parts.append(f"Producer: {producer}.")
+        if defn:
+            parts.append(defn)
+        parts.append("Source: World Bank Data360.")
+        link = f"https://data360.worldbank.org/en/dataset/{quote(db_id, safe='_.-')}?updated={updated}"
+        out.append(_entry(guid, f"World Bank Data360 updated: {name}", link, " ".join(parts),
+                          published=_date_iso(updated, 12)))
+    return out
+
+
+# ------------------------------------------------------------------ USDA ERS Food Price Outlook (keyless HTML page)
+ERS_FPO_URL = "https://www.ers.usda.gov/data-products/food-price-outlook/summary-findings"
+_ERS_BLOCK_TAGS = frozenset({"p", "h1", "h2", "h3", "h4", "h5", "h6", "li", "br", "div", "tr", "section", "article"})
+_ERS_SKIP_TAGS = frozenset({"script", "style", "noscript"})
+
+
+class _ErsMainParser(HTMLParser):
+    """Extracts normalized text lines from <main>, ignoring script/style/noscript."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.in_main = 0
+        self.skip_depth = 0
+        self.chunks = []
+
+    def handle_starttag(self, tag, attrs):
+        t = tag.lower()
+        if t == "main":
+            self.in_main += 1
+            return
+        if t in _ERS_SKIP_TAGS:
+            self.skip_depth += 1
+            return
+        if self.in_main and not self.skip_depth and t in _ERS_BLOCK_TAGS:
+            self.chunks.append("\n")
+
+    def handle_endtag(self, tag):
+        t = tag.lower()
+        if t == "main" and self.in_main:
+            self.in_main -= 1
+            return
+        if t in _ERS_SKIP_TAGS and self.skip_depth:
+            self.skip_depth -= 1
+            return
+        if self.in_main and not self.skip_depth and t in _ERS_BLOCK_TAGS:
+            self.chunks.append("\n")
+
+    def handle_data(self, data):
+        if self.in_main and not self.skip_depth:
+            self.chunks.append(data)
+
+    def lines(self):
+        raw = "".join(self.chunks)
+        out = []
+        for line in raw.splitlines():
+            norm = re.sub(r"\s+", " ", line).strip()
+            if norm:
+                out.append(norm)
+        return out
+
+
+def _ers_pick_lines(lines, max_chars=900, skip_prefixes=()):
+    """Join concise substantive lines from an ERS section, dropping generic boilerplate."""
+    kept = []
+    total = 0
+    for line in lines:
+        low = line.lower()
+        if any(low.startswith(p) for p in skip_prefixes):
+            continue
+        if "wed welcome your feedback" in low.replace("'", "").replace("’", ""):
+            break
+        if "would you be willing to answer a few quick questions" in low:
+            break
+        if low.startswith("see the overview page for consumer price index"):
+            break
+        if len(line) < 25:
+            continue
+        if total + len(line) + 1 > max_chars and kept:
+            break
+        kept.append(line)
+        total += len(line) + 1
+    return " ".join(kept)
+
+
+def parse_ers_fpo(page_html):
+    """Parse USDA ERS Food Price Outlook HTML into (updated_iso, cpi_summary, ppi_summary_or_None)."""
+    parser = _ErsMainParser()
+    parser.feed(page_html or "")
+    lines = parser.lines()
+    if not lines:
+        raise ApiError("USDA ERS FPO: no <main> content found (layout may have changed)")
+
+    updated_iso = None
+    for line in lines:
+        m = re.search(r"\bUpdated:\s*(\d{1,2})/(\d{1,2})/(\d{4})\b", line)
+        if m:
+            mm, dd, yyyy = int(m.group(1)), int(m.group(2)), int(m.group(3))
+            try:
+                updated_iso = date(yyyy, mm, dd).isoformat()
+                break
+            except ValueError:
+                pass
+    if not updated_iso:
+        raise ApiError("USDA ERS FPO: could not parse 'Updated:' date (layout may have changed)")
+
+    intro = ""
+    for line in lines:
+        if "summarizes the" in line.lower() and "food price outlook" in line.lower():
+            intro = line
+            break
+
+    cpi_idx = next((i for i, l in enumerate(lines) if "consumer price index for food" in l.lower()), None)
+    if cpi_idx is None:
+        raise ApiError("USDA ERS FPO: could not find 'Consumer Price Index for Food' section")
+    ppi_idx = next((i for i, l in enumerate(lines) if "producer price index for food" in l.lower()), None)
+
+    cpi_end = ppi_idx if (ppi_idx is not None and ppi_idx > cpi_idx) else len(lines)
+    cpi_lines = lines[cpi_idx + 1:cpi_end]
+    cpi_body = _ers_pick_lines(
+        cpi_lines,
+        max_chars=950,
+        skip_prefixes=(
+            "the level of food price inflation varied",
+            "economic research service (ers)",
+            "cpi forecasts for",
+            "rates of price change for the 15",
+            "the food price outlook tracks and forecasts",
+        ),
+    )
+    if not cpi_body:
+        raise ApiError("USDA ERS FPO: CPI section was empty (layout may have changed)")
+    cpi_summary = f"{intro} {cpi_body} Source: USDA Economic Research Service.".strip() if intro else (
+        f"{cpi_body} Source: USDA Economic Research Service."
+    )
+
+    ppi_summary = None
+    if ppi_idx is not None:
+        ppi_lines = lines[ppi_idx + 1:]
+        fc_idx = next((i for i, l in enumerate(ppi_lines) if "ppi forecasts for" in l.lower()), None)
+        target_ppi = ppi_lines[fc_idx + 1:] if fc_idx is not None else ppi_lines
+        ppi_body = _ers_pick_lines(
+            target_ppi,
+            max_chars=900,
+            skip_prefixes=(
+                "a ppi resembles a cpi",
+                "the ppis are typically far more volatile",
+                "ers does not forecast industry-level ppis",
+                "for official usda farm-level price forecasts",
+            ),
+        )
+        if not ppi_body and fc_idx is not None:
+            ppi_body = _ers_pick_lines(ppi_lines, max_chars=900)
+        if ppi_body:
+            ppi_summary = f"{intro} {ppi_body} Source: USDA Economic Research Service.".strip() if intro else (
+                f"{ppi_body} Source: USDA Economic Research Service."
+            )
+
+    return updated_iso, cpi_summary, ppi_summary
+
+
+def ers_fpo(source):
+    """Monthly USDA ERS Food Price Outlook summary findings (up to 2 items: CPI and PPI)."""
+    _check_host(ERS_FPO_URL)
+    try:
+        r = netsafe.get(
+            ERS_FPO_URL,
+            headers={"User-Agent": user_agent()},
+            timeout=25,
+            max_bytes=2 * 1024 * 1024,
+            deadline=60,
+            allowed_hosts=ALLOWED_HOSTS,
+        )
+        if r.status_code >= 400:
+            raise ApiError(f"HTTP {r.status_code} from {urlparse(ERS_FPO_URL).hostname}")
+    except ApiError:
+        raise
+    except Exception as e:
+        raise ApiError(redact(f"{e.__class__.__name__}: {e}")[:300])
+
+    updated_iso, cpi_summary, ppi_summary = parse_ers_fpo(r.text)
+    nice = _nice_date(updated_iso)
+    pub = _date_iso(updated_iso, 15)
+    out = [
+        _entry(
+            f"ers-fpo:cpi:{updated_iso}",
+            f"USDA Food Price Outlook ({nice}): Retail Food CPI",
+            f"{ERS_FPO_URL}?series=cpi&updated={updated_iso}",
+            cpi_summary,
+            published=pub,
+        )
+    ]
+    if ppi_summary:
+        out.append(
+            _entry(
+                f"ers-fpo:ppi:{updated_iso}",
+                f"USDA Food Price Outlook ({nice}): Farm & Wholesale Food PPI",
+                f"{ERS_FPO_URL}?series=ppi&updated={updated_iso}",
+                ppi_summary,
+                published=pub,
+            )
+        )
+    return out[: max(1, int(source.get("max_items") or 2))]
+
+
+# ------------------------------------------------------------------ JODI Oil (keyless annual CSV, Option C + 304 cache)
+JODI_BASE = "https://www.jodidata.org/_resources/files/downloads/oil-data/annual-csv/primary"
+JODI_PAGE_URL = "https://www.jodidata.org/oil/database/data-downloads.aspx"
+JODI_MAX_BYTES = 16 * 1024 * 1024
+JODI_CACHE_FILE = "jodi_oil_cache.json"
+JODI_FLOWS = ("INDPROD", "REFINOBS", "TOTIMPSB", "TOTEXPSB")
+JODI_FLOW_LABELS = {
+    "INDPROD": "Crude oil production",
+    "REFINOBS": "Refinery crude intake",
+    "TOTIMPSB": "Crude oil imports",
+    "TOTEXPSB": "Crude oil exports",
+}
+JODI_KEY_REPORTERS = ("US", "SA", "CN", "CA", "BR", "IQ", "AE", "NO")
+_jodi_lock = threading.Lock()
+
+
+def _jodi_cache_path():
+    import config
+    return Path(config.DATA_DIR) / JODI_CACHE_FILE
+
+
+def _jodi_load_cache():
+    try:
+        data = json.loads(_jodi_cache_path().read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _jodi_save_cache(payload):
+    try:
+        path = _jodi_cache_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(payload), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def _jodi_year_urls(year):
+    return (
+        f"{JODI_BASE}/primaryyear{year}.csv",
+        f"{JODI_BASE}/{year}.csv",
+    )
+
+
+def _jodi_parse_last_modified(header_val, latest_month):
+    if header_val:
+        try:
+            dt = parsedate_to_datetime(header_val)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return _utc(dt)
+        except (TypeError, ValueError, OverflowError):
+            pass
+    return _date_iso(f"{latest_month}-01", 12)
+
+
+def _jodi_get(url, cond_headers=None):
+    _check_host(url)
+    headers = {"User-Agent": user_agent()}
+    if cond_headers:
+        headers.update(cond_headers)
+    try:
+        r = netsafe.get(
+            url,
+            headers=headers,
+            timeout=30,
+            max_bytes=JODI_MAX_BYTES,
+            deadline=60,
+            allowed_hosts=ALLOWED_HOSTS,
+        )
+    except ApiError:
+        raise
+    except Exception as e:
+        raise ApiError(redact(f"{e.__class__.__name__}: {e}")[:300])
+    if r.status_code >= 400 and r.status_code != 404:
+        raise ApiError(f"HTTP {r.status_code} from {urlparse(url).hostname}")
+    return r
+
+
+def _jodi_parse_csv_bytes(raw_bytes):
+    """Parse CRUDEOIL/KBD target flows into {flow: {YYYY-MM: {REF_AREA: float}}}."""
+    text = raw_bytes.decode("utf-8", errors="replace") if isinstance(raw_bytes, (bytes, bytearray)) else str(raw_bytes)
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        raise ApiError("JODI Oil: empty CSV response")
+    needed = {"REF_AREA", "TIME_PERIOD", "ENERGY_PRODUCT", "FLOW_BREAKDOWN", "UNIT_MEASURE", "OBS_VALUE"}
+    fields = {f.strip() for f in reader.fieldnames if f}
+    if not needed.issubset(fields):
+        raise ApiError("JODI Oil: CSV missing expected columns")
+    out = {fl: {} for fl in JODI_FLOWS}
+    for row in reader:
+        prod = (row.get("ENERGY_PRODUCT") or "").strip()
+        unit = (row.get("UNIT_MEASURE") or "").strip()
+        if prod != "CRUDEOIL" or unit != "KBD":
+            continue
+        fl = (row.get("FLOW_BREAKDOWN") or "").strip()
+        if fl not in out:
+            continue
+        val_raw = (row.get("OBS_VALUE") or "").strip()
+        if val_raw in ("", "-", "x", "X", "null", "NaN"):
+            continue
+        val = _num(val_raw)
+        if val is None:
+            continue
+        period = (row.get("TIME_PERIOD") or "").strip()
+        area = (row.get("REF_AREA") or "").strip().upper()
+        if not area or not re.fullmatch(r"\d{4}-\d{2}", period):
+            continue
+        out[fl].setdefault(period, {})[area] = val
+    return out
+
+
+def _jodi_merge(primary, older):
+    merged = {fl: {} for fl in JODI_FLOWS}
+    for fl in JODI_FLOWS:
+        for src in (older, primary):
+            for period, areas in (src.get(fl) or {}).items():
+                dst = merged[fl].setdefault(period, {})
+                dst.update(areas)
+    return merged
+
+
+def _jodi_distinct_months(data):
+    months = set()
+    for fl in JODI_FLOWS:
+        months.update((data.get(fl) or {}).keys())
+    return sorted(months)
+
+
+def _jodi_format_flow(fl, data, prev_m, curr_m):
+    prev_map = (data.get(fl) or {}).get(prev_m) or {}
+    curr_map = (data.get(fl) or {}).get(curr_m) or {}
+    common = sorted(set(prev_map) & set(curr_map))
+    label = JODI_FLOW_LABELS[fl]
+    if not common:
+        return f"{label}: no matched reporters for both {prev_m} and {curr_m}."
+    p_sum = sum(prev_map[a] for a in common)
+    c_sum = sum(curr_map[a] for a in common)
+    diff = c_sum - p_sum
+    pct = _pct_change(c_sum, p_sum)
+    pct_txt = f", {pct:+.1f}%" if pct is not None else ""
+    key_bits = []
+    for code in JODI_KEY_REPORTERS:
+        if code in common:
+            d = curr_map[code] - prev_map[code]
+            key_bits.append(f"{code} {curr_map[code]:,.0f} ({d:+,.0f})")
+    line = (
+        f"{label} (matched panel n={len(common)}): {c_sum:,.0f} kbd in {curr_m} "
+        f"vs {p_sum:,.0f} kbd in {prev_m} ({diff:+,.0f} kbd{pct_txt})."
+    )
+    if key_bits:
+        line += " Key reporters (kbd, MoM): " + ", ".join(key_bits) + "."
+    return line
+
+
+def _jodi_build_entries(data, last_modified_hdr):
+    months = _jodi_distinct_months(data)
+    if len(months) < 2:
+        raise ApiError("JODI Oil: fewer than 2 months of CRUDEOIL/KBD data available")
+    prev_m, curr_m = months[-2], months[-1]
+    pub = _jodi_parse_last_modified(last_modified_hdr, curr_m)
+    supply_sum = (
+        _jodi_format_flow("INDPROD", data, prev_m, curr_m) + " "
+        + _jodi_format_flow("REFINOBS", data, prev_m, curr_m)
+        + " Matched panel compares only countries reporting both months to avoid lag distortions. Source: JODI-Oil."
+    )
+    trade_sum = (
+        _jodi_format_flow("TOTIMPSB", data, prev_m, curr_m) + " "
+        + _jodi_format_flow("TOTEXPSB", data, prev_m, curr_m)
+        + " Matched panel compares only countries reporting both months to avoid lag distortions. Source: JODI-Oil."
+    )
+    entries = [
+        _entry(
+            f"jodi-oil:supply:{curr_m}",
+            f"JODI Oil ({curr_m}): Crude Production & Refinery Intake",
+            f"{JODI_PAGE_URL}?section=supply&month={curr_m}",
+            supply_sum,
+            published=pub,
+        ),
+        _entry(
+            f"jodi-oil:trade:{curr_m}",
+            f"JODI Oil ({curr_m}): Crude Imports & Exports",
+            f"{JODI_PAGE_URL}?section=trade&month={curr_m}",
+            trade_sum,
+            published=pub,
+        ),
+    ]
+    return curr_m, entries
+
+
+def _jodi_fetch_year(year, cache):
+    """Try primaryyear{y}.csv then {y}.csv; return (url, resp_or_None_if_404)."""
+    for url in _jodi_year_urls(year):
+        cond = {}
+        if cache.get("url") == url and cache.get("entries"):
+            if cache.get("last_modified"):
+                cond["If-Modified-Since"] = cache["last_modified"]
+            if cache.get("etag"):
+                cond["If-None-Match"] = cache["etag"]
+        r = _jodi_get(url, cond_headers=cond or None)
+        if r.status_code == 404:
+            continue
+        return url, r
+    return None, None
+
+
+def jodi_oil(source, _today=None):
+    """Monthly JODI-Oil crude supply and trade summary using Option C (16 MB cap) + conditional 304 cache."""
+    year = (_today or datetime.now(timezone.utc).date()).year
+    with _jodi_lock:
+        cache = _jodi_load_cache()
+
+        cur_url, cur_resp = _jodi_fetch_year(year, cache)
+        prev_url_used = None
+
+        if cur_resp is None:
+            cur_url, cur_resp = _jodi_fetch_year(year - 1, cache)
+            if cur_resp is None:
+                raise ApiError(f"JODI Oil: annual CSV not found for {year} or {year - 1}")
+            used_year = year - 1
+        else:
+            used_year = year
+
+        if cur_resp.status_code == 304:
+            cached_entries = cache.get("entries")
+            if isinstance(cached_entries, list) and cached_entries:
+                return [dict(e) for e in cached_entries][: max(1, int(source.get("max_items") or 2))]
+            cur_resp = _jodi_get(cur_url)
+            if cur_resp.status_code == 404 or cur_resp.status_code >= 400:
+                raise ApiError(f"JODI Oil: failed unconditional re-fetch for {urlparse(cur_url).hostname}")
+
+        data = _jodi_parse_csv_bytes(cur_resp.content)
+        months = _jodi_distinct_months(data)
+
+        if len(months) < 2 and used_year == year:
+            p_url, p_resp = _jodi_fetch_year(year - 1, {})
+            if p_resp is not None and p_resp.status_code == 200:
+                prev_url_used = p_url
+                older = _jodi_parse_csv_bytes(p_resp.content)
+                data = _jodi_merge(data, older)
+
+        lm = cur_resp.headers.get("Last-Modified") or ""
+        etag = cur_resp.headers.get("ETag") or ""
+        latest_month, entries = _jodi_build_entries(data, lm)
+
+        _jodi_save_cache({
+            "url": cur_url,
+            "prev_url": prev_url_used,
+            "last_modified": lm,
+            "etag": etag,
+            "latest_month": latest_month,
+            "entries": entries,
+        })
+        return [dict(e) for e in entries][: max(1, int(source.get("max_items") or 2))]
+
+
 HANDLERS = {
     "sec_8k": sec_8k,
     "treasury_auctions": treasury_auctions,
@@ -1151,6 +1722,9 @@ HANDLERS = {
     "budget_lab": budget_lab,
     "jchs": jchs,
     "nber_repec": nber_repec,
+    "worldbank_data360": worldbank_data360,
+    "ers_fpo": ers_fpo,
+    "jodi_oil": jodi_oil,
 }
 
 

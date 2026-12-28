@@ -1,6 +1,6 @@
 # Catalyst
 
-Market news, analysed. Twice a day Catalyst reads ~150 news, research and government-data sources, has an
+Market news, analysed. Twice a day Catalyst reads 103 enabled news, research and data sources (92 RSS/Atom feeds plus 11 custom data-source handlers), has an
 AI model score each new article for market impact (1–5, sectors, direction, horizon), tracks how stories
 change, writes a daily briefing, and shows it all in a Streamlit dashboard on Fly.io.
 
@@ -29,7 +29,7 @@ Fly machine (1x shared-cpu, 1 GB)            /data volume (persists across deplo
 | `app.py`, `ui.py`, `guest_pages.py`, `admin_pages.py`, `sources_page.py` | Dashboard pages and the HTML/CSS they render (all feed/AI text is escaped). |
 | `auth.py`, `auth_store.py`, `browser.py` | Sign-in, 2FA, invites, sessions, lockouts, cookies. |
 | `scan.py` | One full scan: fetch → screen → AI analysis → stories → briefing → archive. |
-| `fetch.py`, `apisources.py`, `netsafe.py` | Feed/article download (SSRF-guarded, size-limited) and data-API readers (SEC, BLS, FRED, EIA, Treasury). |
+| `fetch.py`, `apisources.py`, `netsafe.py` | Feed/article download (SSRF-guarded, size-limited, 403 User-Agent fallback) and 11 enabled custom data-source handlers (Treasury, BLS, FRED, EIA, Yale Budget Lab, Harvard JCHS, World Bank Data360, USDA ERS Food Price Outlook, JODI Oil; `sec_8k` and `nber_repec` fallback also defined). |
 | `llm.py`, `budget.py` | AI prompts and the monthly/daily spending cap. |
 | `screen.py`, `dedupe.py`, `stories.py`, `briefing.py` | Pre-AI filter, repeat detection, story tracking, daily briefing. |
 | `tickers.py`, `quotes.py`, `sectors.py`, `taxmeta.py` | Price charts, sector ETFs, Tax tab details. |
@@ -61,6 +61,23 @@ Set with `fly secrets set NAME=value` (or `fly secrets import`). `fly secrets li
 | `FINNHUB_API_KEY` | no | Free key from finnhub.io: earnings dates on the calendar (well-known companies + your watchlist). |
 
 GitHub repo secret: `FLY_API_TOKEN` (`fly tokens create deploy`), used by the deploy workflow.
+
+## Data-source handlers and v1.1/v1.2 updates
+
+Catalyst ships **103 enabled sources** in `sources.yaml`: 92 RSS/Atom feeds and **11 enabled custom data-source handlers** in `apisources.py` (`apisources.HANDLERS` defines 13 total, including `sec_8k` kept off by default and `nber_repec` as the automatic NBER fallback):
+
+- **API-keyed (optional, skipped quietly when unset):** BLS (`bls`), FRED (`fred`), EIA (`eia`).
+- **Keyless government/research readers:** U.S. Treasury auctions, debt and rates (`treasury_auctions`, `treasury_debt`, `treasury_rates`), Yale Budget Lab (`budget_lab`), Harvard JCHS (`jchs`).
+- **Keyless v1.2 additions:**
+  - **World Bank Data360** (`worldbank_data360`): POSTs `searchv2` with `type eq 'dataset'` and emits recently updated datasets (`stale_days: 90`).
+  - **USDA ERS Food Price Outlook** (`ers_fpo`): parses the monthly summary page into Retail/CPI and Farm/Wholesale PPI items.
+  - **JODI Oil** (`jodi_oil`): reads annual `CRUDEOIL`/`KBD` CSV files (16 MB cap) with `If-Modified-Since` / `ETag` caching (`304 Not Modified`), `Last-Modified` timestamps, year-rollover fallback, and matched-panel MoM comparisons (`n=` reporting countries plus major reporters).
+
+Recent runtime improvements (v1.1/v1.2):
+
+- **403 User-Agent fallback:** `apisources.get_with_fallback()` retries blocked feeds/pages across honest and browser-profile headers and remembers working profiles per host.
+- **SQLite dedup indexes:** `idx_items_link` and `idx_items_source_title_hash` speed up duplicate checks during scans.
+- **Batch streamlining:** `short_article_chars` raised to `6000`, `recheck_pages()` skips already-screened-out items, `cluster_members` builds lazily only on tabs that render story cards, and article-page throttling is scoped per host.
 
 ## Today page and Prediction check
 

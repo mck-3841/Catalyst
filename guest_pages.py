@@ -155,9 +155,11 @@ since the last report.</p>
 
 <h3>How it works</h3>
 <ol>
-<li><b>Sources.</b> @@SCAN_TIMES@@ Catalyst reads @@N_SOURCES@@ public feeds and data sources: central banks,
-government statistics agencies, regulators, think tanks and industry publications. Articles are de-duplicated, so a
-story carried by several outlets is analysed once.</li>
+<li><b>Sources.</b> @@SCAN_TIMES@@ Catalyst reads @@N_SOURCES@@ enabled public feeds and data sources (including
+@@N_API_SOURCES@@ custom data-source handlers covering Treasury, BLS, FRED, EIA, Yale Budget Lab, Harvard JCHS,
+and keyless readers for World Bank Data360, USDA ERS Food Price Outlook and JODI Oil): central banks, government
+statistics agencies, regulators, think tanks and industry publications. Resilient browser-profile fallback handles
+strict servers, SQLite deduplication indexes keep scans fast, and a story carried by several outlets is analysed once.</li>
 <li><b>Screening.</b> A rules-based screen sets aside opinion pieces, podcasts and sponsored content before any AI is used.</li>
 <li><b>AI impact analysis.</b> Each remaining article is summarised and scored from 1 to 5 for market impact, with the
 affected sectors, the likely direction and the tickers involved. Related articles are grouped into developing
@@ -226,11 +228,14 @@ def _about_numbers():
     try:
         import config
         import settings as S
-        n_src = len(config.load_sources())
+        enabled_sources = config.load_sources()
+        n_src = len(enabled_sources)
+        n_api = sum(1 for s in enabled_sources if s.get("kind"))
         n_watch = len([w for w in (S.load().get("watchlist") or []) if isinstance(w, dict) and w.get("ticker")])
     except Exception:
-        n_src, n_watch = 0, 0
-    src = (f"about {int(round(n_src / 5.0)) * 5}" if n_src >= 10 else "dozens of")
+        n_src, n_api, n_watch = 0, 0, 0
+    src = (str(n_src) if n_src > 0 else "dozens of")
+    api_src = str(n_api)
     times = []
     for part in (os.getenv("SCAN_TIMES") or "07:00,17:00").split(","):
         if re.fullmatch(r"\s*\d{1,2}:\d{2}\s*", part):
@@ -238,7 +243,7 @@ def _about_numbers():
     times = times or ["07:00", "17:00"]
     when = {1: "Once a day", 2: "Twice a day"}.get(len(times), f"{len(times)} times a day")
     scan_times = f"{when} ({' and '.join([', '.join(times[:-1]), times[-1]] if len(times) > 1 else times)} Eastern)"
-    return {"SCAN_TIMES": html.escape(scan_times), "N_SOURCES": src, "MAX_SYMBOLS": str(TICK.MAX_SYMBOLS), "N_COMPANIES": str(n_co), "N_ETFS": str(n_etf),
+    return {"SCAN_TIMES": html.escape(scan_times), "N_SOURCES": src, "N_API_SOURCES": api_src, "MAX_SYMBOLS": str(TICK.MAX_SYMBOLS), "N_COMPANIES": str(n_co), "N_ETFS": str(n_etf),
             "N_COMMODITIES": str(n_com), "N_INDEXES": str(n_idx), "N_BUILTIN": str(n_co + n_etf + n_com + n_idx),
             "N_WATCH": str(n_watch),
             "WATCH_TEXT": (f"{n_watch} stock{'' if n_watch == 1 else 's'} right now" if n_watch

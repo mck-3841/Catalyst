@@ -103,16 +103,15 @@ sources:
     feed_url: https://ec.europa.eu/eurostat/news/euro-indicators?p_p_id=estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK&p_p_lifecycle=2&p_p_state=normal&p_p_mode=view&p_p_resource_id=atom&p_p_cacheability=cacheLevelPage&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_pageNumber=1&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_pageSize=11&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_sort=lastUpdateDate&_estatsearchportlet_WAR_estatsearchportlet_INSTANCE_OaTpFrwlabNK_collection=CAT_PREREL
     enabled: true
 
-  # FIXED Dec 26, 2026: scans only the "Data & Resources" section (Data360 search, https://data360.worldbank.org/en/search)
-  # via its public JSON search API. NEEDS A SMALL CATALYST HANDLER: kind worldbank_data360 in apisources.py (not built yet).
+  # ENABLED v1.2 (Dec 26, 2026): keyless Data360 searchv2 JSON API (type eq 'dataset').
   - name: World Bank Open Data
     category: "Economic Data & Statistics"
     type: news
     feed_url: "https://data360.worldbank.org/en/search"
-    enabled: false
+    enabled: true
     kind: worldbank_data360
     max_items: 6
-    stale_days: 45
+    stale_days: 90
 
   - name: U.S. Treasury Auction Results
     category: Economic Data & Statistics
@@ -418,13 +417,12 @@ sources:
 
   # ===================== CONSUMER STAPLES =====================
 
-  # FIXED Dec 26, 2026: ERS has no working RSS (https://www.ers.usda.gov/rss.xml returns an empty feed).
-  # Reads the monthly Food Price Outlook summary page. NEEDS A SMALL CATALYST HANDLER: kind ers_fpo in apisources.py (not built yet).
+  # ENABLED v1.2 (Dec 26, 2026): keyless parser for the monthly ERS Food Price Outlook summary page.
   - name: USDA Economic Research Service
     category: Consumer Staples
     type: news
     feed_url: https://www.ers.usda.gov/data-products/food-price-outlook/summary-findings
-    enabled: false
+    enabled: true
     kind: ers_fpo
     max_items: 2
     stale_days: 45
@@ -613,13 +611,12 @@ sources:
 
   # ===================== OIL & GAS =====================
 
-  # FIXED Dec 26, 2026: JODI news RSS is broken (HTTP 500). Reads the monthly JODI-Oil CSV files instead.
-  # NEEDS A SMALL CATALYST HANDLER: kind jodi_oil in apisources.py (not built yet).
+  # ENABLED v1.2 (Dec 26, 2026): keyless JODI-Oil annual CSV reader (matched-panel comparison + 304 cache).
   - name: JODI
     category: "Oil & Gas"
     type: news
     feed_url: https://www.jodidata.org/oil/database/data-downloads.aspx
-    enabled: false
+    enabled: true
     kind: jodi_oil
     max_items: 2
     stale_days: 60

@@ -1,9 +1,9 @@
-# fly.toml app configuration file generated for catalyst-mckeon on 2026-12-10T18:18:22-05:00
+# fly.toml app configuration file generated for your-catalyst-app on 2026-12-10T18:18:22-05:00
 #
 # See https://docs.fly.io/reference/configuration for information about how to use this file.
 #
 
-app = 'catalyst-mckeon'
+app = 'your-catalyst-app'
 primary_region = 'iad'
 
 [build]
