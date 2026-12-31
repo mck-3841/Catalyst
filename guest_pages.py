@@ -100,8 +100,9 @@ def story_link(story_id):
 
 
 # ---------------------------------------------------------------- Today (landing view)
-def render_today(briefs, news, top_movers, render_cards_fn, local_fn, calendar_html="", after_calendar=None):
-    st.markdown(ui.section("Today", "price moves, the economic calendar, the latest briefing and top stories"),
+def render_today(briefs, news, top_movers, render_cards_fn, local_fn, calendar_html="", after_calendar=None,
+                 write_briefing_fn=None):
+    st.markdown(ui.section("Today", "price moves, the economic calendar, the daily briefing and top stories"),
                 unsafe_allow_html=True)
     if top_movers:
         st.markdown('<div class="sm mut" style="margin:-4px 0 6px">Top movers among stocks, ETFs and commodities in '
@@ -114,11 +115,25 @@ def render_today(briefs, news, top_movers, render_cards_fn, local_fn, calendar_h
         if after_calendar:
             after_calendar()                      # e.g. the admin's "Refresh calendar now" button
     if not briefs.empty:
-        b = briefs.iloc[0]
-        md = ui.clean(b["markdown"]).replace("News Impact app", "Catalyst")
-        st.markdown(ui.section("Latest briefing", str(b["day"])), unsafe_allow_html=True)
+        days = briefs["day"].tolist()
+        st.markdown(ui.section("Daily briefing", str(days[0])), unsafe_allow_html=True)
+        if len(days) > 1 or write_briefing_fn:
+            c1, c2 = st.columns([3, 1], vertical_alignment="center")
+            day = c1.selectbox("Briefing day", days, key="today_brief_day", label_visibility="collapsed") if len(days) > 1 else days[0]
+            if write_briefing_fn:
+                with c2:
+                    write_briefing_fn()
+        else:
+            day = days[0]
+        md = ui.clean(briefs[briefs["day"] == day].iloc[0]["markdown"]).replace("News Impact app", "Catalyst")
         with st.container(key="brief_today"):                # styled by .st-key-brief_today in ui.CSS
             st.markdown(ui.safe_briefing(md))
+    elif write_briefing_fn:
+        st.markdown(ui.section("Daily briefing", "written after the evening scan"), unsafe_allow_html=True)
+        c1, c2 = st.columns([3, 1], vertical_alignment="center")
+        c1.info("No briefing yet. One is written automatically after the evening scan, or click the button.")
+        with c2:
+            write_briefing_fn()
     recent = news[news["summary"].notna()] if "summary" in news else news
     if len(recent):
         cut = pd.Timestamp.now(tz="UTC") - pd.Timedelta(days=3)

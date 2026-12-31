@@ -81,7 +81,7 @@ def watch_pattern():
     return out
 
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=120, show_spinner=False)
 def load():
     """Everything the dashboard pages need, for the last dashboard.days days only (settings.yaml), so memory
     and load time stay flat as the database grows. The Search tab still searches every stored article."""
@@ -126,7 +126,7 @@ def load():
 items, updates, runs, timing, briefs, src_health = load()
 
 
-@st.cache_data(ttl=30)
+@st.cache_data(ttl=30, show_spinner=False)
 def load_tax_meta():
     """Type and key dates of Federal Register tax documents (saved by the scan; nothing is downloaded here)."""
     con = connect()
@@ -141,19 +141,33 @@ def _num(v):
 
 
 # ---------------- sidebar: filters ----------------
+default_start = date.today() - timedelta(days=30)
+_jump = st.session_state.pop("_jump_to_source", None)
+if isinstance(_jump, dict) and _jump.get("name"):
+    _target_tab = "Research" if _jump.get("type") == "research" else "News"
+    st.session_state["nav_tab"] = _target_tab
+    _kept = dict(st.session_state.get("_filters_kept") or {})
+    _kept.update({"f_cats": [], "f_srcs": [_jump["name"]], "f_sect": [], "f_mytick": "",
+                  "f_watch": [], "f_watch_any": False,
+                  "f_dates": (default_start, date.today()), "f_min": 1, "f_skipped": False})
+    st.session_state["_filters_kept"] = _kept
+    st.session_state["q_head"] = ""
+    st.session_state["_filters_hidden"] = True
+
 _cat_opts = sorted(items["category"].dropna().unique())
-_src_opts = sorted(items["source"].dropna().unique())
+_extra_srcs = set(st.session_state.get("_filters_kept", {}).get("f_srcs") or []) | set(st.session_state.get("f_srcs") or [])
+_src_opts = sorted(set(items["source"].dropna().unique()) | _extra_srcs)
 if st.session_state.get("_toast"):
     st.toast(st.session_state.pop("_toast"))
 GP.load_prefs({"f_sort": ["Newest first", "Highest impact"], "f_cats": _cat_opts, "f_sect": SECT.NAMES,
                "f_min": [1, 2, 3, 4, 5]})
 
 # The tabs are created further down (key "nav_tab", on_change="rerun"), so the tab chosen on the previous run
-# is already in session state here. On the About, Briefing and Search tabs the filters do nothing, so the
+# is already in session state here. On the About, Sources and Search tabs the filters do nothing, so the
 # sidebar shows only the scan note and the signed-in status / Sign out there.
-TAB_NAMES = ["Today", "News", "Research", "Briefing", "Stories", "Search", "Prediction check",
+TAB_NAMES = ["Today", "News", "Research", "Sources", "Stories", "Search", "Prediction check",
                                              "About"] + (["Admin"] if ADMIN else [])
-NO_FILTER_TABS = {"About", "Briefing", "Search"}
+NO_FILTER_TABS = {"About", "Sources", "Search"}
 _nav = st.session_state.get("nav_tab") or TAB_NAMES[0]
 SHOW_FILTERS = _nav not in NO_FILTER_TABS
 
@@ -175,7 +189,6 @@ def _fv(key):
     return st.session_state.get("_filters_kept", {}).get(key, st.session_state.get(key, FILTER_DEFAULTS[key]))
 
 
-default_start = date.today() - timedelta(days=30)
 tick_opts = list(watch_pattern().keys())
 with st.sidebar:
   if SHOW_FILTERS:
@@ -530,7 +543,7 @@ def _open(name):
     return True if o is None else bool(o)
 
 
-@st.cache_data(ttl=120)
+@st.cache_data(ttl=120, show_spinner=False)
 def load_calendar():
     """Upcoming events and just-released ones (database only; the scan downloads the calendar)."""
     import econcal
@@ -580,8 +593,24 @@ if _open("Today"):
                 st.session_state["_toast"] = _note_cal
                 st.rerun()
 
+        def _write_briefing_button():
+            if ADMIN and st.button("Write today's briefing now", key="today_write_briefing", width="stretch"):
+                auth.require_admin()
+                with st.spinner("Writing the briefing"):
+                    try:
+                        proc = subprocess.run([sys.executable, str(APP_DIR / "briefing.py"), "--force"],
+                                              cwd=APP_DIR, capture_output=True, text=True, timeout=15 * 60)
+                        ok, out = proc.returncode == 0, proc.stdout + proc.stderr
+                    except subprocess.TimeoutExpired:
+                        ok, out = False, "Writing the briefing took more than 15 minutes and was stopped."
+                st.cache_data.clear()
+                if not ok:
+                    st.error(ui.clean(out[-2000:]))
+                else:
+                    st.rerun()
+
         GP.render_today(briefs, news, _movers, lambda fr: render_cards(add_symbols(fr)), local, _cal,
-                        _refresh_calendar_button)
+                        _refresh_calendar_button, _write_briefing_button if ADMIN else None)
 
 if _open("About"):
     with T["About"]:
@@ -672,37 +701,10 @@ if _open("Research"):
                 _cards.append(ui.tax_card(card_data(_row), _tax_stage(_row["link"]), _m, local, _today))
             st.markdown(ui.section("Tax", f"{len(tax)} shown") + ui.tax_list(_cards), unsafe_allow_html=True)
 
-if _open("Briefing"):
-    with T["Briefing"]:
-        if ADMIN:
-            st.caption("The top market-moving stories of the day, written by the AI after the evening scan "
-                       f"(settings.yaml, briefing section; currently after {S.get('briefing.after_hour', 15)}:00). "
-                       "Also saved in the briefings folder and in your GitHub archive under Briefings/.")
-        else:
-            st.caption("The top market-moving stories of the day, written by the AI after the evening scan.")
-        c1, c2 = st.columns([3, 1], vertical_alignment="center")
-        if ADMIN and c2.button("Write today's briefing now", width="stretch"):
-            auth.require_admin()
-            with st.spinner("Writing the briefing"):
-                try:
-                    proc = subprocess.run([sys.executable, str(APP_DIR / "briefing.py"), "--force"],
-                                          cwd=APP_DIR, capture_output=True, text=True, timeout=15 * 60)
-                    ok, out = proc.returncode == 0, proc.stdout + proc.stderr
-                except subprocess.TimeoutExpired:
-                    ok, out = False, "Writing the briefing took more than 15 minutes and was stopped."
-            st.cache_data.clear()
-            if not ok:
-                st.error(ui.clean(out[-2000:]))
-            else:
-                st.rerun()
-        if briefs.empty:
-            c1.info("No briefing yet. One is written automatically after the evening scan"
-                    + (", or click the button." if ADMIN else "."))
-        else:
-            day = c1.selectbox("Day", briefs["day"].tolist(), label_visibility="collapsed")
-            md = ui.clean(briefs[briefs["day"] == day].iloc[0]["markdown"]).replace("News Impact app", "Catalyst")
-            with st.container(key="brief_tab"):              # styled by .st-key-brief_tab in ui.CSS
-                st.markdown(ui.safe_briefing(md))
+if _open("Sources"):
+    with T["Sources"]:
+        import sources_map
+        sources_map.render()
 
 if _open("Stories"):
     with T["Stories"]:
@@ -771,7 +773,7 @@ if _open("Search"):
                     f'<div class="sum">{snip}</div><div class="flags">{imp}</div></article>'))
             st.markdown(ui.grid(cards), unsafe_allow_html=True)
 
-@st.cache_data(ttl=600)
+@st.cache_data(ttl=600, show_spinner=False)
 def load_event_study(include_demo):
     import predict
     con = connect()
